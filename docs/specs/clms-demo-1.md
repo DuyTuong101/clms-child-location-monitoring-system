@@ -1,6 +1,6 @@
 # CLMS Demo 1
 
-**Status** `ready-for-agent`. The functional scope is agreed. Verify the webhook contract against a real message at the start of implementation.
+**Status** `ready-for-agent`. The functional scope is agreed. The webhook payload shape was verified against a real message, and the demo ingress and timestamp rules are documented in the [Arduino Cloud GPS webhook contract](../integrations/arduino-gps-webhook.md).
 
 ## Problem Statement
 
@@ -20,7 +20,7 @@ The demo is a prerecorded video using two parent accounts, two child profiles as
 4. As a parent, I want access to my child's location restricted to authorized accounts so that the child's whereabouts stay private.
 5. As a parent, I want changes to my child's geofence, device pairing, and monitoring status restricted to authorized accounts so that my settings are protected.
 6. As a parent, I want to enter a single-use pairing code so that I can link the correct phone to the child's profile.
-7. As a parent, I want to see the child's latest GPS position and its recorded time on a map so that I can judge how recent it is.
+7. As a parent, I want to see the child's latest GPS position and its last update time on a map so that I can judge how recent it is.
 8. As a parent, I want to choose a center point and a radius in meters so that I can set up a circular geofence.
 9. As a parent, I want to choose four points on the map so that I can define a closed geofence that fits the area.
 10. As a parent, I want to be told when a radius or four selected points define an invalid area so that I can correct it before saving.
@@ -30,12 +30,12 @@ The demo is a prerecorded video using two parent accounts, two child profiles as
 14. As a parent, I want to turn monitoring off so that CLMS stops checking the geofence and generating out-of-area alerts.
 15. As a parent, I want a location exactly on the boundary to count as inside for both shapes so that the result is consistent.
 16. As a parent, I want to see an alert on the website when CLMS detects that my child is outside the geofence while monitoring is active so that I can respond.
-17. As a parent, I want an out-of-area alert to include the child's identity, reported location, and recorded time so that I can understand the situation.
+17. As a parent, I want an out-of-area alert to include the child's identity, reported location, and its update time so that I can understand the situation.
 18. As a parent, I want one banner to stay visible for an out-of-area episode so that I can follow the situation without receiving a new alert for every GPS report.
 19. As a parent, I want the banner to clear when a valid report places my child back inside the geofence so that I know the episode has ended.
 20. As a parent, I want a new alert if my child goes outside again after returning inside so that I can distinguish the two episodes.
 21. As a parent, I want to see `UNKNOWN` when the location is missing, invalid, or stale so that I know CLMS cannot determine the current position.
-22. As a parent, I want an old position labeled as the last known location and displayed with its recorded time so that I can tell when it was recorded.
+22. As a parent, I want an old position labeled as the last known location and displayed with its last update time so that I can judge how old it is.
 23. As a parent, I want CLMS to evaluate the next valid report after a loss of location data so that monitoring can recover.
 24. As a member of the demo team, I want to rehearse and record the flows with real GPS, test accounts, and expected results so that viewers can verify the demonstrated behavior.
 
@@ -46,18 +46,19 @@ The demo is a prerecorded video using two parent accounts, two child profiles as
 - The website supports registration, sign-in, and sign-out. The backend authorizes each read or write of a child's data, including device pairing and changing monitoring status.
 - The team issues a single-use pairing code while preparing the demo phone. A parent enters it on the website to pair the phone with a profile they are authorized to manage. The backend verifies authorization, the code, and the device association. It rejects duplicate pairing and reuse of the code.
 - The phone runs Arduino IoT Remote. The selected data path is phone to Arduino Cloud to the CLMS webhook. The team has confirmed that Arduino Cloud data can be received through a webhook.
-- CLMS needs the device identifier, latitude, longitude, and the time the location was recorded at the source. The backend verifies the source and approved pairing and validates the coordinates and timestamp before using the location. Verify field names, payload structure, webhook authentication, and the source of the timestamp against a real message. CLMS calculates the report's age from its source timestamp.
-- Duplicate or out-of-order reports leave the newer position and its expiration time intact. Use only valid, fresh reports that match the paired device to determine the current position.
+- For Demo 1, protect the webhook with a random secret token in its HTTPS path. Reject requests with a missing or invalid token before processing GPS. Match both `device_id` and `thing_id` to the approved pairing and validate the coordinates and UTC timestamp from the `Gps` entry in `values`.
+- Use `Gps.updated_at` for freshness and as the displayed location update time. It is the Arduino Cloud variable update timestamp. The phone's GPS fix time was unavailable in the captured payload.
+- Ignore repeated `event_id` values. Update the last known position only when a valid report for the paired device has a strictly newer `Gps.updated_at`. Equal or older timestamps leave the position and expiration intact. Use only fresh locations to determine the current position.
 
 ### Geofences and monitoring
 
 - Each child profile can store at most one geofence. A parent can edit the saved geofence or replace it with the other shape. A circle requires a positive radius. A four-point geofence requires a positive area and a boundary that does not intersect itself. For both shapes, a location exactly on the boundary counts as `INSIDE`.
 - Turning monitoring on triggers an immediate check of the usable location. CLMS creates an alert at that check if the child is already outside. If no usable location is available, CLMS reports `UNKNOWN`. Turning monitoring off stops geofence checks and out-of-area alert generation for that geofence.
-- While monitoring is active, a usable location can be at most five seconds old. Once it expires without a newer valid report, CLMS switches to `UNKNOWN` even if no further webhook arrives. If the website keeps the map marker, it labels it as the last known location and shows the source timestamp. CLMS evaluates a new valid report against the current geofence to restore the monitoring status.
+- While monitoring is active, a usable location can be at most five seconds old, measured from `Gps.updated_at`. Once it expires without a newer valid report, CLMS switches to `UNKNOWN` even if no further webhook arrives. If the website keeps the map marker, it labels it as the last known location and shows its Cloud update timestamp. CLMS evaluates a newer, fresh report against the current geofence to restore the monitoring status.
 
 ### Alerts on the website
 
-- When CLMS confirms `OUTSIDE` during active monitoring, it creates one alert for the episode with the child profile, location, and recorded time. Subsequent outside reports in the same episode share that alert. The banner stays visible while valid location data confirms `OUTSIDE`. An `INSIDE` report ends the episode and clears the banner. The next exit creates a new alert.
+- When CLMS confirms `OUTSIDE` during active monitoring, it creates one alert for the episode with the child profile, location, and location update time. Subsequent outside reports in the same episode share that alert. The banner stays visible while valid location data confirms `OUTSIDE`. An `INSIDE` report ends the episode and clears the banner. The next exit creates a new alert.
 - If the report expires during an out-of-area episode, the website shows `UNKNOWN` and can show where and when the child was last recorded outside the area. The loss-of-location warning in SR1 is distinct from the out-of-area alert. Its response time and persistence need separate evaluation.
 - The video shows the out-of-area alert with the parent website open.
 
@@ -72,13 +73,14 @@ The demo is a prerecorded video using two parent accounts, two child profiles as
 | Register, sign in, then sign out | A valid account can enter the parent area. The previous session is rejected after sign-out. |
 | Parent B tries to read or change parent A's child profile | The backend rejects both operations. Parent A's data and settings remain intact. |
 | Enter a pairing code, then try to reuse it | The first use pairs the correct device with the profile. The second use is rejected. |
-| The phone sends GPS data through Arduino Cloud | The paired profile shows the position and source timestamp. Reports from an unauthorized source or an unpaired device are rejected. |
+| The phone sends GPS data through Arduino Cloud | With a valid token and pairing, the profile shows the position and its Cloud update timestamp. A missing or wrong token, unpaired device, or mismatched Thing causes the request to be rejected. |
+| The webhook repeats an event or delivers an equal or older GPS update | The accepted position and its expiration stay intact. |
 | Create, edit, and replace a geofence | Both shapes can be saved. The profile holds at most one geofence. CLMS rejects a zero or negative radius and a self-intersecting or zero-area four-point geofence. |
 | Send inside, outside, and exact-boundary locations for each shape | Both shapes produce the expected classifications. Boundary points count as `INSIDE`. |
 | Turn monitoring on when already outside or when no usable location is available | A valid outside location produces an alert during the activation check. Missing usable location data produces `UNKNOWN`. |
 | Send several outside reports, then an inside report, then another outside report | The first episode creates one alert with a persistent banner. The inside report clears the banner. The next episode creates a new alert. |
 | Turn monitoring off, then move the phone outside the geofence | The out-of-area alert count stays the same while monitoring is off. |
-| Stop GPS reports or replay an old report | The website shows `UNKNOWN` once the location is more than five seconds old according to its source timestamp. A replay leaves the expiration time intact. A retained location displays the last known label and recorded time. |
+| Stop GPS reports | The location remains fresh at exactly five seconds after `Gps.updated_at`. Beyond five seconds, the website shows `UNKNOWN` and labels any retained position as the last known location with its Cloud update timestamp. |
 | Receive a valid report after `UNKNOWN` | CLMS evaluates the new report against the current geofence and displays the resulting status. |
 
 ## Out of Scope
@@ -94,7 +96,7 @@ The demo is a prerecorded video using two parent accounts, two child profiles as
 
 | Open item | What to determine |
 | --- | --- |
-| Webhook contract | Verify payload and authentication against a real Arduino Cloud message. Confirm the source timestamp and how to identify duplicate or old reports. |
+| Webhook ingress verification | The payload shape, demo token approach, and ordering rules are captured in the [webhook contract](../integrations/arduino-gps-webhook.md). Verify the configured token against the live CLMS endpoint in SCRUM-9. The phone's GPS fix time remains unverified. |
 | Editing a geofence during active monitoring | Decide when a saved change takes effect, when CLMS rechecks the location, and what happens to an open alert episode. |
 | Replacing or revoking a device | Decide how the parent confirms the change, how CLMS stops trusting the previous device, and when it invalidates the stored position. |
 | `UNKNOWN` during an out-of-area episode | Decide how to handle the episode if the next valid report still places the child outside. The agreed behavior during signal loss is to show `UNKNOWN` and identify the last recorded indication that the child was outside. |
@@ -106,5 +108,5 @@ The demo is a prerecorded video using two parent accounts, two child profiles as
 ### Starting Point and Sources
 
 - The backend is a NestJS starter with an HTTP end-to-end test example using Vitest and Supertest. The frontend is an empty scaffold. The CLMS flows in this spec will be built on that starting point.
-- The implementation documents that accompany this spec are a webhook contract based on a real payload and an acceptance checklist paired with a recording script. The test matrix above is the starting point for the checklist.
+- The [Arduino Cloud GPS webhook contract](../integrations/arduino-gps-webhook.md) is based on a real payload. The test matrix above is the starting point for the acceptance checklist and recording script.
 - The group document contains the original features, use-case diagram, safety requirements, and device integration guidance. The choices specific to the demo come from the scope discussion. [Doc tab](https://docs.google.com/document/d/1fR5Dft2Mi4IBVCBlk1UNhuV0fO72YgRbQdSl4s_6qYc/edit?tab=t.0) · [Development tab](https://docs.google.com/document/d/1fR5Dft2Mi4IBVCBlk1UNhuV0fO72YgRbQdSl4s_6qYc/edit?tab=t.4knu37tf9bpt)
