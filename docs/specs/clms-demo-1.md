@@ -116,7 +116,7 @@ SEC1 covers authentication, session invalidation, credential protection, and aut
 
 | Requirement | Ticket | Verification | Status |
 | --- | --- | --- | --- |
-| SEC1. Prevent unauthorized access and changes | SCRUM-7. SCRUM-8 through SCRUM-12 for subsequent child-facing operations | HTTP account lifecycle, session expiry and replay, owner and non-owner access, unchanged data after rejected writes, and credential inspection. Verify authorization on later routes as they are added. | SCRUM-7 acceptance pending. SEC1 overall partial. |
+| SEC1. Prevent unauthorized access and changes | SCRUM-7. SCRUM-8 through SCRUM-12 for subsequent child-facing operations | [Verified SCRUM-7 backend checklist](../acceptance/clms-demo-1.md). Verify authorization on later routes as they are added. | SCRUM-7 backend acceptance verified. SEC1 overall partial. |
 | SEC2. Protect location authenticity and integrity | SCRUM-6, SCRUM-8, SCRUM-9, SCRUM-12 | Verify HTTPS, ingress authentication, approved device identity, invalid or stale reports, replay, out-of-order events, and expiry. | Webhook contract documented. Runtime verification pending. |
 | SEC3. Limit service exhaustion and preserve alerts | Dedicated ticket pending | Test limits and monitoring under mixed load, durable alerts and warnings, recovery after restart, retries, and degraded status. | Open. |
 | SR1. Detect loss of location reporting | SCRUM-12 covers the demo expiry and recovery behavior | Stop reports, check `UNKNOWN` and the last-known timestamp, then recover with a fresh report. Evaluate durable warnings and the proposed one-second warning deadline separately. | Demo coverage planned. Full verification pending. |
@@ -127,6 +127,6 @@ SEC1 covers authentication, session invalidation, credential protection, and aut
 
 ### Starting Point and Sources
 
-- The backend is a NestJS starter with an HTTP end-to-end test example using Vitest and Supertest. The frontend is an empty scaffold. The CLMS flows in this spec will be built on that starting point.
+- The backend provides the SCRUM-7 parent API with HTTP end-to-end tests using Vitest and Supertest. The frontend is an empty scaffold. See the [parent API handoff](../api/demo-1-parent-api.md) for integration details and the [acceptance checklist](../acceptance/clms-demo-1.md) for verified scenarios.
 - The [Arduino Cloud GPS webhook contract](../integrations/arduino-gps-webhook.md) is based on a real payload. The test matrix above is the starting point for the acceptance checklist and recording script.
 - The group document contains the original features, use-case diagram, safety requirements, and device integration guidance. The choices specific to the demo come from the scope discussion. [Doc tab](https://docs.google.com/document/d/1fR5Dft2Mi4IBVCBlk1UNhuV0fO72YgRbQdSl4s_6qYc/edit?tab=t.0) · [Development tab](https://docs.google.com/document/d/1fR5Dft2Mi4IBVCBlk1UNhuV0fO72YgRbQdSl4s_6qYc/edit?tab=t.4knu37tf9bpt)
