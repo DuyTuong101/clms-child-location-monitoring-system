@@ -43,7 +43,8 @@ The demo is a prerecorded video using two parent accounts, two child profiles as
 
 ### Accounts, devices, and location reports
 
-- The website supports registration, sign-in, and sign-out. The backend authorizes each read or write of a child's data, including device pairing and changing monitoring status.
+- The website supports registration, sign-in, and sign-out. For SCRUM-7, the backend stores each password as a salted password hash and checks the server-side session on every protected request. The browser uses an HttpOnly, Secure session cookie. A session expires after eight hours and is revoked on sign-out. API bodies and logs omit passwords, hashes, and session credentials.
+- For Demo 1, SQLite stores parents, child profiles, and sessions on the backend's persistent volume. A child profile belongs to one parent. The backend scopes child-profile lists, reads, and writes to the authenticated parent, including when later tickets add device pairing and monitoring settings. A demo seed assigns two fictitious profiles to two pre-registered parents. [Storage and session decision](../adr/0001-use-sqlite-backed-parent-sessions.md)
 - The team issues a single-use pairing code while preparing the demo phone. A parent enters it on the website to pair the phone with a profile they are authorized to manage. The backend verifies authorization, the code, and the device association. It rejects duplicate pairing and reuse of the code.
 - The phone runs Arduino IoT Remote. The selected data path is phone to Arduino Cloud to the CLMS webhook. The team has confirmed that Arduino Cloud data can be received through a webhook.
 - For Demo 1, protect the webhook with a random secret token in its HTTPS path. Reject requests with a missing or invalid token before processing GPS. Match both `device_id` and `thing_id` to the approved pairing and validate the coordinates and UTC timestamp from the `Gps` entry in `values`.
@@ -70,8 +71,10 @@ The demo is a prerecorded video using two parent accounts, two child profiles as
 
 | Scenario | Observable result |
 | --- | --- |
-| Register, sign in, then sign out | A valid account can enter the parent area. The previous session is rejected after sign-out. |
-| Parent B tries to read or change parent A's child profile | The backend rejects both operations. Parent A's data and settings remain intact. |
+| Register, sign in, then sign out | A valid account can enter the parent area. The API rejects absent, expired, and revoked sessions. Replay the exact signed-out cookie on a protected read and write and verify both are rejected. |
+| Two parents sign in after their two fictitious child profiles are seeded | Each parent can list, read, and edit their own permitted profile. Each list contains only that parent's profile. |
+| Parent B and an unauthenticated caller try to read and edit parent A's child profile | The backend rejects both operations for both callers. Parent A reads the profile again after each rejected edit and verifies the stored data is unchanged. |
+| Inspect authentication responses, logs, and isolated demo test storage | API bodies and application logs contain no credentials. Identical test passwords produce hashes with different salts, and the database contains no plaintext password. |
 | Enter a pairing code, then try to reuse it | The first use pairs the correct device with the profile. The second use is rejected. |
 | The phone sends GPS data through Arduino Cloud | With a valid token and pairing, the profile shows the position and its Cloud update timestamp. A missing or wrong token, unpaired device, or mismatched Thing causes the request to be rejected. |
 | The webhook repeats an event or delivers an equal or older GPS update | The accepted position and its expiration stay intact. |
@@ -103,7 +106,24 @@ The demo is a prerecorded video using two parent accounts, two child profiles as
 | GPS quality near the boundary | Determine how to use accuracy or unreliable-location indicators once the available Arduino Cloud metadata is known. The exact-boundary rule is already agreed. |
 | Latency and load | The source document calls for location retrieval and geofence checking in under one second, with an expected rate of one location report per second per device. Define the measurement start, end, and test load for the webhook flow. |
 | Response time after GPS loss | The five-second age limit is agreed for the demo. Section 11.1 also proposes a maximum of one second to enter `UNKNOWN` and create a warning after expiry or activation without a usable location. Decide whether that deadline is a demo acceptance criterion and how to verify SR1 warning persistence and delivery. |
-| Operational and security requirements | Prioritize MFA, audit logging, rate limits, availability, and reliability during implementation. Sign-in, server-side authorization, and validating device-to-child associations are part of the agreed scope. |
+| Multi-factor authentication (SEC1) | Scope decision pending. Confirm enrollment and enforcement requirements. |
+| Login rate limiting (SEC1) | Scope decision pending. Confirm login attempt thresholds and how they are measured. |
+| Audit logging (SEC1) | Scope decision pending. Confirm storage and access for actor, target, time, and outcome records for protected changes. |
+
+### Requirement Traceability
+
+SEC1 covers authentication, session invalidation, credential protection, and authorization across all child-facing routes. SCRUM-7 covers the approved parent authentication and child-profile criteria. Full SEC1 acceptance requires evidence for the remaining protected operations and the three open account-protection decisions. Security requirements come from Answer 16 of the [group document](https://docs.google.com/document/d/1fR5Dft2Mi4IBVCBlk1UNhuV0fO72YgRbQdSl4s_6qYc/edit?tab=t.0).
+
+| Requirement | Ticket | Verification | Status |
+| --- | --- | --- | --- |
+| SEC1. Prevent unauthorized access and changes | SCRUM-7. SCRUM-8 through SCRUM-12 for subsequent child-facing operations | HTTP account lifecycle, session expiry and replay, owner and non-owner access, unchanged data after rejected writes, and credential inspection. Verify authorization on later routes as they are added. | SCRUM-7 acceptance pending. SEC1 overall partial. |
+| SEC2. Protect location authenticity and integrity | SCRUM-6, SCRUM-8, SCRUM-9, SCRUM-12 | Verify HTTPS, ingress authentication, approved device identity, invalid or stale reports, replay, out-of-order events, and expiry. | Webhook contract documented. Runtime verification pending. |
+| SEC3. Limit service exhaustion and preserve alerts | Dedicated ticket pending | Test limits and monitoring under mixed load, durable alerts and warnings, recovery after restart, retries, and degraded status. | Open. |
+| SR1. Detect loss of location reporting | SCRUM-12 covers the demo expiry and recovery behavior | Stop reports, check `UNKNOWN` and the last-known timestamp, then recover with a fresh report. Evaluate durable warnings and the proposed one-second warning deadline separately. | Demo coverage planned. Full verification pending. |
+| SR2. Prevent unsafe use of location data | SCRUM-8 through SCRUM-12 cover parts of pairing, validation, and classification | Test incorrect associations, invalid and stale data, replays, and recovery. Verify location quality, checker disagreement, and warnings separately. | Demo coverage planned. Full verification pending. |
+| Performance. Location query and geofence check in under one second | SCRUM-9 through SCRUM-11 related. Dedicated measurement ticket pending | Agree on the measurement boundaries and load, including one report per device per second, and record latency. | Measurement pending. |
+| Availability. AV-1 monitoring at least 99.9% and AV-2 website at least 99.5% | Dedicated ticket pending | Measure each service's availability over a month. | Outside Demo 1 acceptance. |
+| Reliability. REL-1 correct classification at least 99.9% and REL-2 alert generation at least 99.9% | SCRUM-10 and SCRUM-11 cover functional examples | Measure valid location and out-of-area outcomes under agreed conditions. | Quantitative verification pending. |
 
 ### Starting Point and Sources
 
