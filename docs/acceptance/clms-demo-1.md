@@ -29,3 +29,16 @@ Backend revision `3e33857` passed lint, typecheck, 1 unit test, 25 HTTP E2E test
 | Pass | Conflicts and concurrent use | Both sides of an existing pairing produced `409` when a valid code conflicted. A retry still returned `409`. Two concurrent requests with one code returned `201` and `400`. GET returned the winning association. |
 | Pass | Compiled API and CLI | A localhost curl cookie jar worked against the compiled API. Issuance kept only a digest, rejected a mismatched Thing, and rejected issuance for an already paired profile. A SQLite v3 file upgraded to v4, preserved its profile, and retained the new association across restart. |
 | Pending | Website rehearsal | Verify issuance and pairing in the browser once the website's pairing form is integrated. |
+
+## SCRUM-9 GPS ingestion
+
+The local implementation passed lint, typecheck, 1 unit test, 35 HTTP E2E tests, and build on Node.js 22.23.2. The HTTP suite included [10 GPS tests](../../backend/test/arduino-location.e2e-spec.ts).
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | GPS fixture and parent access | The paired device's fixture was accepted with `204`. The owner read the expected coordinates, Cloud update time, and child ID with `200` and `Cache-Control: no-store`. The other parent received `404` and an anonymous request received `401`. |
+| Pass | Ingress and GPS rejection | Missing or wrong tokens were rejected before malformed JSON was parsed. A device outside the token scope, an unredeemed pairing, and a mismatched Thing received `403`. Invalid coordinates, ambiguous or missing GPS, and invalid timestamps received `400`. Owner reads confirmed the position was preserved. |
+| Pass | Ordering and replay | An age of exactly five seconds at ingress was accepted even when the body arrived later. Future and delayed reports were rejected. Replays, equal or older GPS timestamps, and concurrent writes preserved the newest accepted point. Replay IDs for accepted and ignored events survived restart. |
+| Pass | Compiled API, migration, and loopback proxy | A database built from the v4 schema at `8a3b133` upgraded on startup. Its existing parent session, child profile, and pairing remained usable. Caddy 2.11.9 validated the example, forwarded a synthetic webhook, and rejected access to parent routes. Caddy and NestJS returned the same generic `404` body. A compiled restart preserved the position and replay decision. The token was absent from captured local process output. |
+| Pending | Public HTTPS and real phone | Verify two GPS updates from the prepared phone through Arduino Cloud and the Quick Tunnel. Record the public route and token checks, owner reads, and cross-parent denial using the [live demo procedure](../integrations/arduino-gps-webhook.md#run-the-live-demo-receiver-on-windows). |
+| Pending | Integrated GitHub CI | Verify Backend CI on the exact revision integrated into `main`. Record the run URL with the Jira acceptance results. |

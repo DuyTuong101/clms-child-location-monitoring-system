@@ -45,6 +45,17 @@ const migrations = [
     device_id TEXT UNIQUE NOT NULL REFERENCES arduino_devices (device_id),
     paired_at INTEGER NOT NULL
   ) STRICT;`,
+  `CREATE TABLE child_latest_locations (
+    child_profile_id TEXT PRIMARY KEY NOT NULL REFERENCES child_device_pairings (child_profile_id) ON DELETE CASCADE,
+    lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+    lon REAL NOT NULL CHECK (lon BETWEEN -180 AND 180),
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE arduino_gps_events (
+    child_profile_id TEXT NOT NULL REFERENCES child_device_pairings (child_profile_id) ON DELETE CASCADE,
+    event_id TEXT NOT NULL,
+    PRIMARY KEY (child_profile_id, event_id)
+  ) STRICT;`,
 ];
 
 @Injectable()

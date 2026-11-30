@@ -11,6 +11,10 @@ import {
 } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import type { Request, RequestHandler } from 'express';
+import {
+  ArduinoWebhookAccess,
+  arduinoWebhookPath,
+} from './location/arduino-webhook-access.js';
 
 export const PARENT_AUTH_ROUTE = 'auth';
 export const CHILDREN_ROUTE = 'children';
@@ -19,19 +23,21 @@ const parentApiPaths = [PARENT_AUTH_ROUTE, CHILDREN_ROUTE].map(
 );
 
 @Catch()
-class ParentApiExceptionFilter extends BaseExceptionFilter {
-  private readonly logger = new Logger(ParentApiExceptionFilter.name);
+class ApiExceptionFilter extends BaseExceptionFilter {
+  private readonly logger = new Logger(ApiExceptionFilter.name);
 
   override catch(exception: unknown, host: ArgumentsHost): void {
     const path = host.switchToHttp().getRequest<Request>().path.toLowerCase();
     const isParentApi = parentApiPaths.some(
       (root) => path === root || path.startsWith(`${root}/`),
     );
+    const isWebhook =
+      path === arduinoWebhookPath || path.startsWith(`${arduinoWebhookPath}/`);
     const isMalformedRequest =
       exception instanceof BadRequestException &&
       (exception.cause instanceof SyntaxError ||
         exception.cause instanceof URIError);
-    if (!isParentApi && !isMalformedRequest) {
+    if (!isParentApi && !isWebhook && !isMalformedRequest) {
       super.catch(exception, host);
       return;
     }
@@ -41,7 +47,7 @@ class ParentApiExceptionFilter extends BaseExceptionFilter {
         ? exception.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR;
     if (status >= 500) {
-      this.logger.error(`Parent API request failed with status ${status}.`);
+      this.logger.error(`API request failed with status ${status}.`);
     }
 
     super.catch(
@@ -56,9 +62,10 @@ export function configureHttp(app: INestApplication): void {
     response.setHeader('Cache-Control', 'no-store');
     next();
   };
+  app.use(arduinoWebhookPath, app.get(ArduinoWebhookAccess).requireToken);
   app.use(parentApiPaths, disableCaching);
   app.enableCsrfProtection();
-  app.useGlobalFilters(new ParentApiExceptionFilter(app.getHttpAdapter()));
+  app.useGlobalFilters(new ApiExceptionFilter(app.getHttpAdapter()));
   app.useGlobalPipes(
     new StandardSchemaValidationPipe({
       exceptionFactory: () => new BadRequestException(),

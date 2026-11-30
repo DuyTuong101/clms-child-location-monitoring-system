@@ -8,6 +8,8 @@ erDiagram
     arduino_devices ||--o{ pairing_codes : authorizes
     child_profiles ||--o| child_device_pairings : has
     arduino_devices ||--o| child_device_pairings : participates
+    child_device_pairings ||--o| child_latest_locations : holds
+    child_device_pairings ||--o{ arduino_gps_events : identifies
     parents {
         text id PK
         text email UK
@@ -43,6 +45,16 @@ erDiagram
         text device_id FK, UK
         integer paired_at
     }
+    child_latest_locations {
+        text child_profile_id PK, FK
+        real lat
+        real lon
+        integer updated_at
+    }
+    arduino_gps_events {
+        text child_profile_id PK, FK
+        text event_id PK
+    }
 ```
 
 ## Migration v4
@@ -55,10 +67,15 @@ Issuance registers the device if needed, supersedes the previous unused code for
 
 Redemption starts with `BEGIN IMMEDIATE`. It checks the signed-in parent's ownership, finds an eligible code scoped to the profile, and rejects an existing pairing on either side. It then marks the eligible code consumed and inserts the association before committing. A failed insert rolls back consumption. A second writer using the same code sees the first writer's committed result.
 
+## Migration v5
+
+The startup migrator adds two `STRICT` tables to the existing database. A pairing owns at most one `child_latest_locations` row. It stores the latest accepted coordinates and Cloud update time in Unix milliseconds. `arduino_gps_events` uniquely identifies each seen event within a pairing, persists the IDs across restarts, and stores no payload. Deleting the pairing cascades to both tables.
+
+The ingest transaction uses `BEGIN IMMEDIATE` to check the pairing, reserve the event ID, and conditionally advance the position as one write. The [webhook contract](../integrations/arduino-gps-webhook.md#report-ordering-and-responses) defines which events can advance it.
+
 ## Relationships for later tickets
 
 | Ticket | Relationship to design |
 | --- | --- |
-| [SCRUM-9](https://clms-ase.atlassian.net/browse/SCRUM-9) | Resolve the device and Thing through the approved pairing. Associate the latest accepted position with its child profile and record the event identity needed for replay checks. |
 | [SCRUM-10](https://clms-ase.atlassian.net/browse/SCRUM-10) and [SCRUM-11](https://clms-ase.atlassian.net/browse/SCRUM-11) | Associate one geofence and its monitoring state with the child profile. Associate each out-of-area episode with the child and the accepted position that opened it. |
 | [SCRUM-12](https://clms-ase.atlassian.net/browse/SCRUM-12) | Derive freshness from the newest accepted position. Retain that position and its timestamp for the last-known view while monitoring reports `UNKNOWN`. |
