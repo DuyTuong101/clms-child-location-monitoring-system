@@ -1,0 +1,4 @@
+[submodule "frontend"]
+	path = frontend
+	url = https://github.com/giabao182/CLMS-FE.git
+	branch = feat/creative-ui-refresh
