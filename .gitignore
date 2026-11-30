@@ -3,6 +3,10 @@
 .env.*
 !.env.example
 
+# Backend
+/backend/.data/
+/backend/*.tsbuildinfo
+
 # Frontend
 node_modules/
 dist/

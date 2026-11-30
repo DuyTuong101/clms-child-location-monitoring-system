@@ -4,7 +4,7 @@ The backend is a REST API built with NestJS and TypeScript.
 
 ## Requirements
 
-- Node.js compatible with the project's dependencies
+- Node.js 22.23.x for the demo, with `node:sqlite`
 - npm
 
 ## Install and run
@@ -31,22 +31,16 @@ curl http://localhost:3000/
 
 It currently responds with `Hello World!`.
 
-## Start building a feature
+## Demo 1 parent API
 
-Generate a REST resource with a module, controller, service, DTOs, and CRUD
-routes. For example:
+The API provides registration, sign-in, sign-out, and authenticated access to
+child profiles. Startup creates and migrates SQLite at
+`.data/clms-demo-1.sqlite`. Set `CLMS_DB_PATH` to use a different local file.
 
-```bash
-npx nest g resource children
-```
-
-Choose **REST API** and generate CRUD entry points when prompted. The generated
-service is a starting point; persistence and domain-specific behavior still
-need to be implemented.
-
-Nest feature code belongs under `src/`. Modules group features, controllers
-define HTTP routes, and providers (such as services) implement application
-logic.
+Use the [parent API handoff](../docs/api/demo-1-parent-api.md) to seed two demo
+profiles and integrate the website. The
+[acceptance checklist](../docs/acceptance/clms-demo-1.md) records the verified
+HTTP outcomes.
 
 ## Common commands
 

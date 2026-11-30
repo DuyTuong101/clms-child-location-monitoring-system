@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { ParentAuthModule } from './auth/parent-auth.module.js';
+import { ChildrenModule } from './children/children.module.js';
 
 @Module({
-  imports: [],
+  imports: [ParentAuthModule, ChildrenModule],
   controllers: [AppController],
   providers: [AppService],
 })
