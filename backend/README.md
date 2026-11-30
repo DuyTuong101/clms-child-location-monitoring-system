@@ -35,8 +35,7 @@ It currently responds with `Hello World!`.
 
 The API provides registration, sign-in, sign-out, and authenticated access to
 child profiles. Startup creates and migrates SQLite at
-`.data/clms-demo-1.sqlite`. Set `CLMS_DB_PATH` to use a different file, including
-a path on the demo server's persistent volume.
+`.data/clms-demo-1.sqlite`. Set `CLMS_DB_PATH` to use a different local file.
 
 Use the [parent API handoff](../docs/api/demo-1-parent-api.md) to seed two demo
 profiles and integrate the website. The

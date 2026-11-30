@@ -10,7 +10,7 @@ Parents need to know where their child is relative to a designated area, receive
 
 CLMS provides a website where parents can register, sign in, pair a device, see the child's location on a map, configure a geofence, turn monitoring on or off, and view alerts. The phone sends location data through Arduino Cloud. The CLMS backend receives webhook messages, verifies the device pairing, and checks the location against the geofence being monitored.
 
-The demo is a prerecorded video using two parent accounts, two child profiles assigned to different parents, and one phone reporting real GPS data. The video shows pairing, location updates, both geofence shapes, an out-of-area alert, and loss of GPS updates. The second account is used to verify access control.
+The team runs the CLMS website and backend locally for submission. The prerecorded demo uses two parent accounts, two child profiles assigned to different parents, and one phone reporting real GPS data. The video shows pairing, location updates, both geofence shapes, an out-of-area alert, and loss of GPS updates. The second account is used to verify access control.
 
 ## User Stories
 
@@ -44,7 +44,7 @@ The demo is a prerecorded video using two parent accounts, two child profiles as
 ### Accounts, devices, and location reports
 
 - The website supports registration, sign-in, and sign-out. For SCRUM-7, the backend stores each password as a salted password hash and checks the server-side session on every protected request. The browser uses an HttpOnly, Secure session cookie. A session expires after eight hours and is revoked on sign-out. API bodies and logs omit passwords, hashes, and session credentials.
-- For Demo 1, SQLite stores parents, child profiles, and sessions on the backend's persistent volume. A child profile belongs to one parent. The backend scopes child-profile lists, reads, and writes to the authenticated parent, including when later tickets add device pairing and monitoring settings. A demo seed assigns two fictitious profiles to two pre-registered parents. [Storage and session decision](../adr/0001-use-sqlite-backed-parent-sessions.md)
+- For Demo 1, SQLite stores parents, child profiles, and sessions in a local database file. The website and parent API share a `localhost` origin. A child profile belongs to one parent. The backend scopes child-profile lists, reads, and writes to the authenticated parent, including when later tickets add device pairing and monitoring settings. A demo seed assigns two fictitious profiles to two pre-registered parents. [Storage and session decision](../adr/0001-use-sqlite-backed-parent-sessions.md)
 - The team issues a single-use pairing code while preparing the demo phone. A parent enters it on the website to pair the phone with a profile they are authorized to manage. The backend verifies authorization, the code, and the device association. It rejects duplicate pairing and reuse of the code.
 - The phone runs Arduino IoT Remote. The selected data path is phone to Arduino Cloud to the CLMS webhook. The team has confirmed that Arduino Cloud data can be received through a webhook.
 - For Demo 1, protect the webhook with a random secret token in its HTTPS path. Reject requests with a missing or invalid token before processing GPS. Match both `device_id` and `thing_id` to the approved pairing and validate the coordinates and UTC timestamp from the `Gps` entry in `values`.
@@ -66,7 +66,7 @@ The demo is a prerecorded video using two parent accounts, two child profiles as
 ## Testing Decisions
 
 - **Use HTTP end-to-end tests as the primary backend test boundary.** Follow the repository's existing NestJS and Supertest setup. Exercise sign-in, pairing, configuration, and webhook endpoints, then verify the location, status, and alerts returned by the parent-facing API. Submit test reports through the webhook to make boundary and expiration cases repeatable.
-- **Verify user flows on the website.** Rehearse the scenarios below before filming with real GPS. Use controlled inputs to check exact boundary positions and duplicate reports. These cases supplement the real GPS recording of both geofence shapes.
+- **Verify user flows on the local website.** Rehearse the scenarios below on `localhost` before filming with real GPS. Use controlled inputs to check exact boundary positions and duplicate reports. These cases supplement the real GPS recording of both geofence shapes.
 - Assert observable outcomes such as API responses, access decisions, locations, statuses, and alerts. Use the HTTP and website boundaries for measurements. Add geometry-level tests where a case is difficult to reproduce through the main flow.
 
 | Scenario | Observable result |
@@ -99,7 +99,7 @@ The demo is a prerecorded video using two parent accounts, two child profiles as
 
 | Open item | What to determine |
 | --- | --- |
-| Webhook ingress verification | The payload shape, demo token approach, and ordering rules are captured in the [webhook contract](../integrations/arduino-gps-webhook.md). Verify the configured token against the live CLMS endpoint in SCRUM-9. The phone's GPS fix time remains unverified. |
+| Webhook ingress verification | The payload shape, demo token approach, and ordering rules are captured in the [webhook contract](../integrations/arduino-gps-webhook.md). Use the captured payload fixture for local tests. During SCRUM-9, decide how Arduino Cloud can reach the local receiver for the real-phone check and verify the configured token over that connection. The phone's GPS fix time remains unverified. |
 | Editing a geofence during active monitoring | Decide when a saved change takes effect, when CLMS rechecks the location, and what happens to an open alert episode. |
 | Replacing or revoking a device | Decide how the parent confirms the change, how CLMS stops trusting the previous device, and when it invalidates the stored position. |
 | `UNKNOWN` during an out-of-area episode | Decide how to handle the episode if the next valid report still places the child outside. The agreed behavior during signal loss is to show `UNKNOWN` and identify the last recorded indication that the child was outside. |
