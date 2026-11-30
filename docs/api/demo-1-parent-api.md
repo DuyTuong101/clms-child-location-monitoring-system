@@ -1,20 +1,15 @@
 # Demo 1 parent API handoff
 
-[SCRUM-7](https://clms-ase.atlassian.net/browse/SCRUM-7) provides the parent login flow and child-profile API for the local Demo 1 website. Use a single `http://localhost` origin for the website and parent API. If the website uses a separate dev server, proxy relative API requests through the website's `localhost` origin and preserve the browser-facing host. The browser manages the session cookie.
+## Prepare demo profiles
 
-## Run and prepare demo profiles
-
-From `backend/`, use Node.js 22.23.x, then run `npm ci` and `npm run start:dev`. For the compiled backend, run `npm run build` and `npm run start:prod`. The backend listens on port 3000 by default. Set `PORT` to override it.
-
-Startup creates the SQLite file and applies migrations. The default path is `.data/clms-demo-1.sqlite` relative to `backend/`. Set `CLMS_DB_PATH` to use a different writable local file. Run the seed command with the same setting as the backend.
-
-1. Register two fictitious parent accounts through `POST /auth/register` using distinct addresses and chosen demo passwords.
-2. Build the backend with `npm run build`, then run `npm run demo:seed-children -- parent-a@example.test parent-b@example.test` with the addresses registered in step 1.
-3. Sign in as each parent and read `GET /children`. The seed also prints the two profile IDs. Rerunning the command for the same pair keeps those IDs, owners, and any saved display names.
+1. Start the API with the [backend setup instructions](../../backend/README.md#run-locally).
+2. Register two fictitious accounts through `POST /auth/register` using distinct addresses.
+3. From `backend/`, run `npm run build`, then `npm run demo:seed-children -- parent-a@example.test parent-b@example.test` with the registered addresses and the backend's `CLMS_DB_PATH` setting.
+4. Sign in as each parent and call `GET /children` to verify the assigned profile. The seed prints both IDs. Rerunning it for the same pair preserves IDs, owners, and edited names.
 
 ## Requests and responses
 
-Use `Content-Type: application/json` for requests with a body. The examples use fictitious data. Angle-bracketed values are placeholders.
+Send bodies as `application/json`. Replace the angle-bracketed placeholders with demo values.
 
 | Request | Body | Success response |
 | --- | --- | --- |
@@ -25,9 +20,13 @@ Use `Content-Type: application/json` for requests with a body. The examples use 
 | `GET /children/<child-id>` | Empty | `200` with `{"id":"<child-id>","displayName":"Demo Child A"}` for an owned profile. |
 | `PATCH /children/<child-id>` | `{"displayName":"Child A Updated"}` | `200` with `{"id":"<child-id>","displayName":"Child A Updated"}` for an owned profile. |
 
-Email addresses are trimmed, lowercased, and checked for valid format and length. New passwords must be 12–128 UTF-16 code units. The backend normalizes passwords with Unicode NFKC for registration and login. The normalized UTF-8 password can be at most 4,096 bytes. Display names are trimmed and must contain 1–100 characters after trimming. The PATCH body accepts only `displayName`.
+Register with a valid email and a password of 12–128 UTF-16 code units. The API trims and lowercases email addresses, normalizes passwords with Unicode NFKC, and limits the normalized password to 4,096 UTF-8 bytes. Send only `displayName` in a PATCH body. The trimmed name must contain 1–100 characters.
 
-The cookie is `HttpOnly`, `Secure`, and `SameSite=Lax`, with `Path=/`. Use `localhost` in the browser URL so clients that support the [localhost Secure-cookie exception](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#secure) can use the cookie over local HTTP. The session expires eight hours after sign-in. The browser sends the cookie automatically in same-origin requests. JSON success and error bodies contain no credentials. These routes send `Cache-Control: no-store`.
+## Browser session and errors
+
+Use one `http://localhost` origin for the website and API. With a separate dev server, proxy relative API requests through the website origin and preserve the browser-facing host. The browser manages the eight-hour session cookie with `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`. `localhost` supports the Secure cookie over local HTTP in compatible clients. [Secure-cookie behavior](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#secure)
+
+Responses use `Cache-Control: no-store` and omit credentials from JSON bodies. On `401`, send the browser to sign-in. The error body is `{"statusCode":401,"message":"Unauthorized"}`.
 
 | Status | Meaning |
 | --- | --- |
@@ -35,6 +34,4 @@ The cookie is `HttpOnly`, `Secure`, and `SameSite=Lax`, with `Path=/`. Use `loca
 | `401` | Login credentials are invalid, or a protected request has no valid session. |
 | `403` | The backend refused a cross-origin write. |
 | `404` | The profile ID is unknown to the authenticated parent. A profile owned by another parent returns this same response. |
-| `409` | Registration used an email that is already registered. |
-
-For example, an invalid or revoked cookie on `GET /children/<child-id>` returns `{"statusCode":401,"message":"Unauthorized"}`. On `401`, send the browser to sign-in before making another protected request. See the [acceptance checklist](../acceptance/clms-demo-1.md) for the endpoints and outcomes verified against the backend.
+| `409` | The email is already registered. |

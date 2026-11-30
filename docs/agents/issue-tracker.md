@@ -1,8 +1,6 @@
 # Jira
 
-Use the Atlassian connector for Jira project `SCRUM` at `clms-ase.atlassian.net`. [SCRUM board](https://clms-ase.atlassian.net/jira/software/projects/SCRUM/boards/1)
-
-Pass `clms-ase.atlassian.net` as the site for Jira operations. If the connector reports that the site lacks authorization, ask the user to grant access to that site.
+Use the Atlassian connector for Jira project `SCRUM` with site `clms-ase.atlassian.net`. If the connector reports missing authorization, ask the user for site access. [SCRUM board](https://clms-ase.atlassian.net/jira/software/projects/SCRUM/boards/1)
 
 ## Issue operations
 
@@ -19,9 +17,9 @@ Pass `clms-ase.atlassian.net` as the site for Jira operations. If the connector 
 - Discover the site's issue link types. Link dependencies so the dependent ticket is shown as blocked by the prerequisite. If issue linking is unavailable, list the prerequisite keys under `Blocked by` in the dependent ticket's description.
 - Check the status category of each prerequisite. A ticket is unblocked when every prerequisite is in the Done category.
 
-## Triage scope
+## Triage
 
-**PRs as a request surface: no.**
+Use Jira issues as the request surface for triage.
 
 ## Wayfinding operations
 
