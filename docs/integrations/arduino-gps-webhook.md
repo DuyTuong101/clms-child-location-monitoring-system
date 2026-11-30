@@ -93,7 +93,7 @@ After authentication, payload validation, and pairing checks, record the event I
    Set-Clipboard -Value "https://$clmsTunnelHost/webhooks/arduino/gps/$($env:CLMS_ARDUINO_WEBHOOK_TOKEN)"
    ```
 
-   Clear the clipboard with `Set-Clipboard -Value ' '` after pasting. In the same backend terminal, run `npm run build` and `npm run start:prod` on port `3000`.
+   Clear the clipboard with `Set-Clipboard -Value ' '` after pasting. Save the URL only if Arduino Cloud enables the save control. If it rejects the hostname, preserve the current forwarding setting, stop the tunnel, and record the blocker in the [acceptance checklist](../acceptance/clms-demo-1.md#scrum-9-gps-ingestion). Once the URL is accepted, run `npm run build` and `npm run start:prod` on port `3000` in the backend terminal.
 
 5. Check that the public hostname rejects a POST with a dummy token and a request to `/children`. Trigger two GPS updates from the prepared phone. Read the [parent location API](../api/demo-1-parent-api.md#requests-and-responses) after each update and verify the owner sees the associated child and the increasing Cloud timestamps. Read the same profile as the other parent and expect `404`. Record the outcomes in the [acceptance checklist](../acceptance/clms-demo-1.md#scrum-9-gps-ingestion) with token, full URL, coordinates, and Arduino identifiers removed.
 6. Disable Thing Data Forwarding, stop `cloudflared` and Caddy, and discard the token from the private backend session. Generate a fresh token for the next rehearsal. If a report was rejected for age, check clock synchronization and confirm the phone is producing new `Gps` updates before retrying.
