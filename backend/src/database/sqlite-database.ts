@@ -26,6 +26,25 @@ const migrations = [
     display_name TEXT NOT NULL
   ) STRICT;
   CREATE INDEX child_profiles_by_parent ON child_profiles (parent_id, id);`,
+  `CREATE TABLE arduino_devices (
+    device_id TEXT PRIMARY KEY NOT NULL,
+    thing_id TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE pairing_codes (
+    code_digest TEXT PRIMARY KEY NOT NULL,
+    device_id TEXT NOT NULL REFERENCES arduino_devices (device_id),
+    child_profile_id TEXT NOT NULL REFERENCES child_profiles (id) ON DELETE CASCADE,
+    issued_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL CHECK (expires_at > issued_at),
+    consumed_at INTEGER CHECK (consumed_at >= issued_at AND consumed_at < expires_at),
+    superseded_at INTEGER CHECK (consumed_at IS NULL OR superseded_at IS NULL)
+  ) STRICT;
+  CREATE INDEX pairing_codes_by_device_and_child ON pairing_codes (device_id, child_profile_id);
+  CREATE TABLE child_device_pairings (
+    child_profile_id TEXT PRIMARY KEY NOT NULL REFERENCES child_profiles (id) ON DELETE CASCADE,
+    device_id TEXT UNIQUE NOT NULL REFERENCES arduino_devices (device_id),
+    paired_at INTEGER NOT NULL
+  ) STRICT;`,
 ];
 
 @Injectable()

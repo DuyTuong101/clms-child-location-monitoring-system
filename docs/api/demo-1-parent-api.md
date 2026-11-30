@@ -7,6 +7,12 @@
 3. From `backend/`, run `npm run build`, then `npm run demo:seed-children -- parent-a@example.test parent-b@example.test` with the registered addresses and the backend's `CLMS_DB_PATH` setting.
 4. Sign in as each parent and call `GET /children` to verify the assigned profile. The seed prints both IDs. Rerunning it for the same pair preserves IDs, owners, and edited names.
 
+## Prepare and pair the phone
+
+1. Use the [pairing architecture](../architecture/demo-1-pairing.md) to find the phone setup and identify the Arduino device and Thing.
+2. From `backend/`, run `npm run demo:issue-pairing-code -- <child-id> <device-id> <thing-id>` against the same `CLMS_DB_PATH` used by the API. Give the printed code to the intended parent. See the [pairing policy](../specs/clms-demo-1.md#accounts-devices-and-location-reports) for expiry and reissue.
+3. With the owner's session, POST the code and GET the pairing to verify both Arduino IDs.
+
 ## Requests and responses
 
 Send bodies as `application/json`. Replace the angle-bracketed placeholders with demo values.
@@ -19,19 +25,23 @@ Send bodies as `application/json`. Replace the angle-bracketed placeholders with
 | `GET /children` | Empty | `200` with an array such as `[{"id":"<child-id>","displayName":"Demo Child A"}]`, or `[]` when the parent has no profiles. |
 | `GET /children/<child-id>` | Empty | `200` with `{"id":"<child-id>","displayName":"Demo Child A"}` for an owned profile. |
 | `PATCH /children/<child-id>` | `{"displayName":"Child A Updated"}` | `200` with `{"id":"<child-id>","displayName":"Child A Updated"}` for an owned profile. |
+| `POST /children/<child-id>/pairing` | `{"code":"<pairing-code>"}` | `201` with `{"pairing":{"deviceId":"<device-id>","thingId":"<thing-id>","pairedAt":"2026-01-01T00:00:00.000Z"}}`. |
+| `GET /children/<child-id>/pairing` | Empty | `200` with the same pairing shape, or `{"pairing":null}` when the owned profile has no device. |
 
 Register with a valid email and a password of 12–128 UTF-16 code units. The API trims and lowercases email addresses, normalizes passwords with Unicode NFKC, and limits the normalized password to 4,096 UTF-8 bytes. Send only `displayName` in a PATCH body. The trimmed name must contain 1–100 characters.
+
+The pairing POST accepts only the code field. It trims the code and uppercases it before validating its 12-character Base32 Crockford format. `pairedAt` is the UTC timestamp of the association.
 
 ## Browser session and errors
 
 Use one `http://localhost` origin for the website and API. With a separate dev server, proxy relative API requests through the website origin and preserve the browser-facing host. The browser manages the eight-hour session cookie with `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`. `localhost` supports the Secure cookie over local HTTP in compatible clients. [Secure-cookie behavior](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#secure)
 
-Responses use `Cache-Control: no-store` and omit credentials from JSON bodies. On `401`, send the browser to sign-in. The error body is `{"statusCode":401,"message":"Unauthorized"}`.
+Responses use `Cache-Control: no-store` and omit credentials from JSON bodies. The API sends generic status text so parser errors cannot echo submitted credentials. On `401`, send the browser to sign-in. The error body is `{"statusCode":401,"message":"Unauthorized"}`.
 
 | Status | Meaning |
 | --- | --- |
-| `400` | The supplied JSON or fields are invalid. |
+| `400` | The supplied JSON or fields are invalid, or the code is unavailable for this profile. |
 | `401` | Login credentials are invalid, or a protected request has no valid session. |
 | `403` | The backend refused a cross-origin write. |
 | `404` | The profile ID is unknown to the authenticated parent. A profile owned by another parent returns this same response. |
-| `409` | The email is already registered. |
+| `409` | The email is already registered, or a valid code conflicts with an existing pairing. |

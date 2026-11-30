@@ -32,7 +32,7 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 
 - Each child profile belongs to one parent. Check the server-side session and scope every protected child-facing read or write to the authenticated parent. Store salted password hashes, revoke sessions on sign-out, and omit passwords, hashes, and session credentials from API bodies and logs.
 - For localhost, session details, and demo fixtures, use the [parent API handoff](../api/demo-1-parent-api.md). For SQLite and session storage rationale, read the [ADR](../adr/0001-use-sqlite-backed-parent-sessions.md).
-- The team issues a single-use code when preparing the phone. The backend verifies the session, ownership, code, and device association before pairing. Reject conflicts and reused codes without changing the existing association.
+- SCRUM-8 pairing status is `ready-for-agent`. The demo team issues a code for a prepared Arduino device and an intended child profile. The signed-in owner can redeem the code once before it expires at 30 minutes. Issuing another code for the same device and profile supersedes the previous unused code. See the [pairing architecture](../architecture/demo-1-pairing.md) for the components and trust boundaries.
 - Arduino IoT Remote sends GPS through Arduino Cloud. For the payload, device matching, ingress authentication, ordering, and receiver tests, use the [webhook contract](../integrations/arduino-gps-webhook.md).
 
 ### Geofences and monitoring
@@ -54,7 +54,7 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 | Scenario | Observable result |
 | --- | --- |
 | Register, sign in, seed two parents, then sign out | Each parent can list, read, and edit their profile. Reject absent, expired, and revoked sessions, including replay on read and write. Reject cross-parent reads and writes. Read back the profile after each denied write. Verify distinct salts for equal passwords and inspect API bodies and logs for credentials. |
-| Pair the prepared phone | An authorized parent links the intended device. Reject code reuse, conflicting pairing, and another parent's attempt. Verify the existing association after each rejection. |
+| Pair the prepared phone | The owner can pair the intended device. Reject unauthorized writes, unavailable codes, and conflicting pairings. Exactly one request succeeds when two requests redeem the same code. Read the pairing after every rejected write. |
 | Create, edit, and replace a geofence | Save each valid shape and retain at most one. Reject nonpositive radii and zero-area or self-intersecting four-point geofences. Check inside, outside, and boundary positions for both shapes. |
 | Turn monitoring on or off | A valid outside location alerts immediately on activation. Missing usable data yields `UNKNOWN`. An exit with monitoring off creates no alert. |
 | Report outside, inside, then outside again | Repeated outside reports share one alert. An inside report clears the banner. The next exit creates a new alert. |
@@ -74,7 +74,7 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 | --- | --- |
 | Webhook ingress verification | In SCRUM-9, decide how Arduino Cloud reaches the local receiver for the real-phone check and verify the token over that connection. Use the captured payload fixture for local tests. |
 | Editing an active geofence | Decide when a saved change takes effect, when CLMS rechecks the location, and what happens to an open episode. |
-| Replacing or revoking a device | Decide how the parent confirms the change, how CLMS stops trusting the previous device, and when it invalidates the stored position. |
+| Replacing or unpairing a device | Deferred to follow-up work. Decide how the parent confirms the change, how CLMS stops trusting the previous device, and when it invalidates the stored position. |
 | `UNKNOWN` during an out-of-area episode | Decide what happens if the next valid report still places the child outside. |
 | GPS quality near the boundary | Decide how to use accuracy or unreliable-location indicators when Cloud metadata is available. |
 | Response time after GPS loss | Decide whether the proposed one-second deadline for `UNKNOWN` and a warning applies to demo expiry or activation without a usable location. Define how to verify warning persistence and delivery. |

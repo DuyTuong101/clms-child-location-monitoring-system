@@ -12,6 +12,7 @@ import { CurrentUser } from '@nestjs/authentication';
 import { z } from 'zod';
 import { CHILDREN_ROUTE } from '../configure-http.js';
 import { DatabaseModule, SqliteDatabase } from '../database/sqlite-database.js';
+import { ChildPairingController, ChildPairings } from './child-pairing.js';
 
 type ChildProfile = {
   id: string;
@@ -97,7 +98,7 @@ class ChildrenController {
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [ChildrenController],
-  providers: [ChildProfiles],
+  controllers: [ChildrenController, ChildPairingController],
+  providers: [ChildProfiles, ChildPairings],
 })
 export class ChildrenModule {}
