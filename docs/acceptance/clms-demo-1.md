@@ -16,3 +16,16 @@ Verified on Node.js 22.23.2 with two fictitious parents, two seeded profiles, an
 | Pending | Local website rehearsal | Repeat the A/B access and sign-out checks in the browser after frontend integration. |
 
 For remaining SEC1 scope and evidence, see [Requirement Traceability](../specs/clms-demo-1.md#requirement-traceability).
+
+## SCRUM-8 device pairing
+
+Backend revision `3e33857` passed lint, typecheck, 1 unit test, 25 HTTP E2E tests, and build locally on Node.js 22.23.2. The E2E run included [11 pairing tests](../../backend/test/child-pairing.e2e-spec.ts).
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Owner pairs and reads back the prepared device | POST returned `201` with the issued device and Thing IDs. GET returned the same association. A POST with an extra device field returned `400` and the profile stayed unpaired. |
+| Pass | Rejected access and writes | Anonymous access returned `401`, a cross-origin write returned `403`, and another parent's profile returned the same `404` as an unknown profile. Owner GETs confirmed no change after denied writes. |
+| Pass | Code lifecycle and target | Wrong, consumed, superseded, and wrong-profile codes returned `400`. A code worked one millisecond before expiry and failed at expiry. Rejected writes left the associations unchanged. |
+| Pass | Conflicts and concurrent use | Both sides of an existing pairing produced `409` when a valid code conflicted. A retry still returned `409`. Two concurrent requests with one code returned `201` and `400`. GET returned the winning association. |
+| Pass | Compiled API and CLI | A localhost curl cookie jar worked against the compiled API. Issuance kept only a digest, rejected a mismatched Thing, and rejected issuance for an already paired profile. A SQLite v3 file upgraded to v4, preserved its profile, and retained the new association across restart. |
+| Pending | Website rehearsal | Verify issuance and pairing in the browser once the website's pairing form is integrated. |
