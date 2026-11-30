@@ -4,7 +4,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) in th
 
 ## Code comments
 
-Keep source files, tests, scripts, and configuration written as code free of comments. This includes inline and block comments, JSDoc, TODOs, and lint or type-check suppression directives. Record design rationale in the relevant Markdown documentation.
+Keep source files, tests, scripts, and repository configuration free of comments. This includes inline and block comments, JSDoc, TODOs, and lint or type-check suppression directives. Record design rationale in the relevant Markdown documentation.
 
 ## Agent skills
 

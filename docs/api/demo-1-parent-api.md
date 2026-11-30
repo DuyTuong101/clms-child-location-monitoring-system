@@ -28,7 +28,7 @@ Send bodies as `application/json`. Replace the angle-bracketed placeholders with
 | `POST /children/<child-id>/pairing` | `{"code":"<pairing-code>"}` | `201` with `{"pairing":{"deviceId":"<device-id>","thingId":"<thing-id>","pairedAt":"2026-01-01T00:00:00.000Z"}}`. |
 | `GET /children/<child-id>/pairing` | Empty | `200` with the same pairing shape, or `{"pairing":null}` when the owned profile has no device. |
 
-Register with a valid email and a password of 12–128 UTF-16 code units. The API trims and lowercases email addresses, normalizes passwords with Unicode NFKC, and limits the normalized password to 4,096 UTF-8 bytes. Send only `displayName` in a PATCH body. The trimmed name must contain 1–100 characters.
+Register with a valid email and a password of 12–128 UTF-16 code units. The API trims and lowercases email addresses and normalizes passwords with Unicode NFKC. The password hasher accepts up to 4,096 UTF-8 bytes after normalization. Send only `displayName` in a PATCH body. The trimmed name must contain 1–100 characters.
 
 The pairing POST accepts only the code field. It trims the code and uppercases it before validating its 12-character Base32 Crockford format. `pairedAt` is the UTC timestamp of the association.
 

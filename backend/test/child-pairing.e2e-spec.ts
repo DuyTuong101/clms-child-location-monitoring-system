@@ -10,6 +10,7 @@ import { issuePairingCode } from '../src/children/pairing-codes.js';
 import { seedDemoChildren } from '../src/children/seed-demo-children.js';
 import { configureHttp } from '../src/configure-http.js';
 import { SqliteDatabase } from '../src/database/sqlite-database.js';
+import { readSessionCookie } from './parent-session-cookie.js';
 
 const parentA = {
   email: 'parent-a@example.test',
@@ -51,15 +52,7 @@ describe('Child device pairing (e2e)', () => {
 
   async function signIn(parent: typeof parentA): Promise<string> {
     const login = await client().post('/auth/login').send(parent).expect(200);
-    const cookies: unknown = login.headers['set-cookie'];
-    if (
-      !Array.isArray(cookies) ||
-      typeof cookies[0] !== 'string' ||
-      !cookies[0].startsWith('__Host-clms-session=')
-    ) {
-      throw new Error('Expected a parent session cookie.');
-    }
-    return cookies[0].split(';')[0];
+    return readSessionCookie(login).split(';')[0];
   }
 
   beforeEach(async () => {

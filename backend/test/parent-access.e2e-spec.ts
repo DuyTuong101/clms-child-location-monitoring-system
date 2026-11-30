@@ -6,12 +6,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { inspect } from 'node:util';
 import { type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import request, { type Response } from 'supertest';
+import request from 'supertest';
 import { type App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { seedDemoChildren } from '../src/children/seed-demo-children.js';
 import { configureHttp } from '../src/configure-http.js';
 import { SqliteDatabase } from '../src/database/sqlite-database.js';
+import { readSessionCookie, sessionName } from './parent-session-cookie.js';
 
 const parentA = {
   email: 'parent-a@example.test',
@@ -19,22 +20,6 @@ const parentA = {
 };
 
 const parentB = { ...parentA, email: 'parent-b@example.test' };
-const sessionName = '__Host-clms-session';
-
-function readSessionCookie(response: Response): string {
-  const headers: unknown = response.headers['set-cookie'];
-  const header = Array.isArray(headers)
-    ? headers.find(
-        (value: unknown): value is string =>
-          typeof value === 'string' && value.startsWith(`${sessionName}=`),
-      )
-    : undefined;
-  if (!header) {
-    throw new Error('The response did not set the session cookie.');
-  }
-  return header;
-}
-
 async function signIn(
   app: INestApplication<App>,
   credentials: typeof parentA,

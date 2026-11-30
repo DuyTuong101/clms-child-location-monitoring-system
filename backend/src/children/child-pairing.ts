@@ -27,6 +27,12 @@ type PairingRow =
   | { device_id: null; thing_id: null; paired_at: null }
   | { device_id: string; thing_id: string; paired_at: number };
 
+const redeemableCodePredicate = `
+  code_digest = $digest AND child_profile_id = $profileId
+  AND issued_at <= $now AND expires_at > $now
+  AND consumed_at IS NULL AND superseded_at IS NULL
+`;
+
 @Injectable()
 export class ChildPairings {
   constructor(private readonly database: SqliteDatabase) {}
@@ -71,9 +77,7 @@ export class ChildPairings {
         SELECT device.device_id, device.thing_id
         FROM pairing_codes AS code
         JOIN arduino_devices AS device ON device.device_id = code.device_id
-        WHERE code.code_digest = $digest AND code.child_profile_id = $profileId
-          AND code.issued_at <= $now AND code.expires_at > $now
-          AND code.consumed_at IS NULL AND code.superseded_at IS NULL
+        WHERE ${redeemableCodePredicate}
       `,
         )
         .get(redeemableCode) as
@@ -92,9 +96,7 @@ export class ChildPairings {
         .prepare(
           `
         UPDATE pairing_codes SET consumed_at = $now
-        WHERE code_digest = $digest AND child_profile_id = $profileId
-          AND issued_at <= $now AND expires_at > $now
-          AND consumed_at IS NULL AND superseded_at IS NULL
+        WHERE ${redeemableCodePredicate}
       `,
         )
         .run(redeemableCode);
