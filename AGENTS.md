@@ -2,6 +2,10 @@
 
 Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) in the form `type(scope): short English summary`. The scope is optional. Start the summary with an imperative verb. For Jira work, append the issue key in parentheses, as in `docs(integrations): define Arduino GPS webhook contract (SCRUM-6)`.
 
+## Code comments
+
+Keep source files, tests, scripts, and configuration written as code free of comments. This includes inline and block comments, JSDoc, TODOs, and lint or type-check suppression directives. Record design rationale in the relevant Markdown documentation.
+
 ## Agent skills
 
 ### Issue tracker

@@ -44,7 +44,6 @@ class ParentApiExceptionFilter extends BaseExceptionFilter {
       this.logger.error(`Parent API request failed with status ${status}.`);
     }
 
-    // Parser errors can contain fragments of the submitted JSON. Discard the payload and cause.
     super.catch(
       new HttpException(STATUS_CODES[status] ?? 'Request failed', status),
       host,

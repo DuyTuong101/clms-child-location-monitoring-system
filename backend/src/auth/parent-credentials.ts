@@ -15,7 +15,6 @@ export const parentEmail = z
   .max(254)
   .pipe(z.email());
 
-// PasswordHasher rejects normalized input beyond 4 KiB.
 const fitsPasswordHasher = (password: string): boolean =>
   Buffer.byteLength(password.normalize('NFKC'), 'utf8') <= 4096;
 
