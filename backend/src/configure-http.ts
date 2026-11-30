@@ -12,13 +12,26 @@ import {
 import { BaseExceptionFilter } from '@nestjs/core';
 import type { Request, RequestHandler } from 'express';
 
+export const PARENT_AUTH_ROUTE = 'auth';
+export const CHILDREN_ROUTE = 'children';
+const parentApiPaths = [PARENT_AUTH_ROUTE, CHILDREN_ROUTE].map(
+  (route) => `/${route}`,
+);
+
 @Catch()
 class ParentApiExceptionFilter extends BaseExceptionFilter {
   private readonly logger = new Logger(ParentApiExceptionFilter.name);
 
   override catch(exception: unknown, host: ArgumentsHost): void {
-    const request = host.switchToHttp().getRequest<Request>();
-    if (!/^\/(auth|children)(\/|$)/i.test(request.path)) {
+    const path = host.switchToHttp().getRequest<Request>().path.toLowerCase();
+    const isParentApi = parentApiPaths.some(
+      (root) => path === root || path.startsWith(`${root}/`),
+    );
+    const isMalformedRequest =
+      exception instanceof BadRequestException &&
+      (exception.cause instanceof SyntaxError ||
+        exception.cause instanceof URIError);
+    if (!isParentApi && !isMalformedRequest) {
       super.catch(exception, host);
       return;
     }
@@ -44,7 +57,7 @@ export function configureHttp(app: INestApplication): void {
     response.setHeader('Cache-Control', 'no-store');
     next();
   };
-  app.use(['/auth', '/children'], disableCaching);
+  app.use(parentApiPaths, disableCaching);
   app.enableCsrfProtection();
   app.useGlobalFilters(new ParentApiExceptionFilter(app.getHttpAdapter()));
   app.useGlobalPipes(

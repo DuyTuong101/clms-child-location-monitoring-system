@@ -25,7 +25,7 @@ Use `Content-Type: application/json` for requests with a body. The examples use 
 | `GET /children/<child-id>` | Empty | `200` with `{"id":"<child-id>","displayName":"Demo Child A"}` for an owned profile. |
 | `PATCH /children/<child-id>` | `{"displayName":"Child A Updated"}` | `200` with `{"id":"<child-id>","displayName":"Child A Updated"}` for an owned profile. |
 
-Email addresses are trimmed, lowercased, and checked for valid format and length. Passwords must be 12–128 characters and are used as entered. Display names are trimmed and must contain 1–100 characters after trimming. The PATCH body accepts only `displayName`.
+Email addresses are trimmed, lowercased, and checked for valid format and length. New passwords must be 12–128 UTF-16 code units. The backend normalizes passwords with Unicode NFKC for registration and login. The normalized UTF-8 password can be at most 4,096 bytes. Display names are trimmed and must contain 1–100 characters after trimming. The PATCH body accepts only `displayName`.
 
 The cookie is `HttpOnly`, `Secure`, and `SameSite=Lax`, with `Path=/`. The session expires eight hours after sign-in. The browser sends the cookie automatically in same-origin requests. JSON success and error bodies contain no credentials. These routes send `Cache-Control: no-store`.
 

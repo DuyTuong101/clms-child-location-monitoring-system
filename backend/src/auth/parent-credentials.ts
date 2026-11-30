@@ -15,9 +15,19 @@ export const parentEmail = z
   .max(254)
   .pipe(z.email());
 
-export const registrationBody = z.strictObject({
+// PasswordHasher rejects normalized input beyond 4 KiB.
+const fitsPasswordHasher = (password: string): boolean =>
+  Buffer.byteLength(password.normalize('NFKC'), 'utf8') <= 4096;
+
+const loginPassword = z.string().min(1).max(128);
+
+export const loginBody = z.strictObject({
   email: parentEmail,
-  password: z.string().min(12).max(128),
+  password: loginPassword.refine(fitsPasswordHasher),
+});
+
+export const registrationBody = loginBody.extend({
+  password: loginPassword.min(12).refine(fitsPasswordHasher),
 });
 
 export type ParentCredentialsInput = z.infer<typeof registrationBody>;

@@ -10,12 +10,15 @@ import {
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { z } from 'zod';
+import { CHILDREN_ROUTE } from '../configure-http.js';
 import { DatabaseModule, SqliteDatabase } from '../database/sqlite-database.js';
 
 type ChildProfile = {
   id: string;
   displayName: string;
 };
+
+type OwnedProfile = { parentId: string; profileId: string };
 
 const renameBody = z.strictObject({
   displayName: z.string().trim().min(1).max(100),
@@ -35,29 +38,29 @@ class ChildProfiles {
       .all(parentId) as ChildProfile[];
   }
 
-  get(parentId: string, id: string): ChildProfile {
+  get(owner: OwnedProfile): ChildProfile {
     const profile = this.database.connection
       .prepare(
         `
-      SELECT id, display_name AS displayName FROM child_profiles WHERE id = ? AND parent_id = ?
+      SELECT id, display_name AS displayName FROM child_profiles WHERE id = $profileId AND parent_id = $parentId
     `,
       )
-      .get(id, parentId) as ChildProfile | undefined;
+      .get(owner) as ChildProfile | undefined;
     if (!profile) {
       throw new NotFoundException();
     }
     return profile;
   }
 
-  rename(parentId: string, id: string, displayName: string): ChildProfile {
+  rename(owner: OwnedProfile, displayName: string): ChildProfile {
     const profile = this.database.connection
       .prepare(
         `
-      UPDATE child_profiles SET display_name = ? WHERE id = ? AND parent_id = ?
+      UPDATE child_profiles SET display_name = $displayName WHERE id = $profileId AND parent_id = $parentId
       RETURNING id, display_name AS displayName
     `,
       )
-      .get(displayName, id, parentId) as ChildProfile | undefined;
+      .get({ ...owner, displayName }) as ChildProfile | undefined;
     if (!profile) {
       throw new NotFoundException();
     }
@@ -65,7 +68,7 @@ class ChildProfiles {
   }
 }
 
-@Controller('children')
+@Controller(CHILDREN_ROUTE)
 class ChildrenController {
   constructor(private readonly profiles: ChildProfiles) {}
 
@@ -77,18 +80,18 @@ class ChildrenController {
   @Get(':id')
   get(
     @CurrentUser('id') parentId: string,
-    @Param('id') id: string,
+    @Param('id') profileId: string,
   ): ChildProfile {
-    return this.profiles.get(parentId, id);
+    return this.profiles.get({ parentId, profileId });
   }
 
   @Patch(':id')
   rename(
     @CurrentUser('id') parentId: string,
-    @Param('id') id: string,
+    @Param('id') profileId: string,
     @Body({ schema: renameBody }) { displayName }: z.infer<typeof renameBody>,
   ): ChildProfile {
-    return this.profiles.rename(parentId, id, displayName);
+    return this.profiles.rename({ parentId, profileId }, displayName);
   }
 }
 

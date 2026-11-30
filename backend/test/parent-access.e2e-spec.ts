@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { inspect } from 'node:util';
 import { type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request, { type Response } from 'supertest';
@@ -127,6 +128,19 @@ describe('Parent access (e2e)', () => {
     }
   });
 
+  it('rejects passwords beyond the normalized byte limit and accepts equivalent Unicode forms', async () => {
+    const http = request(app.getHttpServer());
+    const tooLong = { ...parentA, password: '\uFDFA'.repeat(128) };
+    await http.post('/auth/register').send(tooLong).expect(400);
+    await http.post('/auth/login').send(tooLong).expect(400);
+
+    await http
+      .post('/auth/register')
+      .send({ ...parentA, password: 'Ａ-fictitious-demo-password' })
+      .expect(201);
+    await http.post('/auth/login').send(parentA).expect(200);
+  });
+
   it('signs in with valid credentials and sends the session only in a secure cookie', async () => {
     const http = request(app.getHttpServer());
     const registration = await http
@@ -152,7 +166,7 @@ describe('Parent access (e2e)', () => {
     await http.post('/auth/register').send(parentA).expect(201);
     const wrongPassword = await http
       .post('/auth/login')
-      .send({ ...parentA, password: 'A-different-demo-password' })
+      .send({ ...parentA, password: 'wrong' })
       .expect(401);
     const unknown = await http.post('/auth/login').send(parentB).expect(401);
 
@@ -367,12 +381,20 @@ describe('Parent access (e2e)', () => {
     const token = readSessionCookie(login)
       .split(';')[0]
       .slice(sessionName.length + 1);
-    const malformed = await http
-      .post('/auth/login')
-      .type('json')
-      .send(`!${parentA.password}`)
-      .expect(400);
-    expect(malformed.body).toEqual({ statusCode: 400, message: 'Bad Request' });
+    const parserMarker = 'probe7A';
+    const parseBodies: unknown[] = [];
+    for (const path of ['/auth/login', '/signin']) {
+      const malformed = await http
+        .post(path)
+        .type('json')
+        .send(`!${parserMarker}`)
+        .expect(400);
+      expect(malformed.body).toEqual({
+        statusCode: 400,
+        message: 'Bad Request',
+      });
+      parseBodies.push(malformed.body);
+    }
 
     const storage = new DatabaseSync(dbPath, { readOnly: true });
     try {
@@ -396,16 +418,19 @@ describe('Parent access (e2e)', () => {
           createHash('sha256').update(token).digest('base64url'),
       ).toBe(true);
 
-      const output = JSON.stringify([
+      const responses = JSON.stringify([
         a.body,
         b.body,
         login.body,
-        malformed.body,
-        Object.values(logger).map((level) => level.mock.calls),
+        parseBodies,
       ]);
+      const logged = Object.values(logger)
+        .flatMap((level) => level.mock.calls)
+        .map((args) => inspect(args, { depth: null }))
+        .join('\n');
       expect(
-        [parentA.password, token, ...hashes].some((secret) =>
-          output.includes(secret),
+        [parentA.password, parserMarker, token, ...hashes].some(
+          (secret) => responses.includes(secret) || logged.includes(secret),
         ),
       ).toBe(false);
     } finally {

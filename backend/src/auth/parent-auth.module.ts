@@ -11,8 +11,10 @@ import {
   Public,
   SignInService,
 } from '@nestjs/authentication';
+import { PARENT_AUTH_ROUTE } from '../configure-http.js';
 import { DatabaseModule } from '../database/sqlite-database.js';
 import {
+  loginBody,
   ParentCredentials,
   registrationBody,
   type ParentAccount,
@@ -23,7 +25,7 @@ import {
   SqliteParentSessionStore,
 } from './parent-sessions.js';
 
-@Controller('auth')
+@Controller(PARENT_AUTH_ROUTE)
 class ParentAuthController {
   constructor(
     private readonly credentials: ParentCredentials,
@@ -42,7 +44,7 @@ class ParentAuthController {
   @Post('login')
   @HttpCode(200)
   async login(
-    @Body({ schema: registrationBody }) input: ParentCredentialsInput,
+    @Body({ schema: loginBody }) input: ParentCredentialsInput,
   ): Promise<ParentAccount> {
     const parent = await this.credentials.verify(input);
     await this.signIn.signIn(parent.id, { method: 'password' });

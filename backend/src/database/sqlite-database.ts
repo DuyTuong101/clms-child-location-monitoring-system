@@ -3,6 +3,8 @@ import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Injectable, Module, type OnModuleDestroy } from '@nestjs/common';
 
+type Synchronous<T> = T extends PromiseLike<unknown> ? never : T;
+
 const migrations = [
   `CREATE TABLE parents (
     id TEXT PRIMARY KEY NOT NULL,
@@ -51,7 +53,7 @@ export class SqliteDatabase implements OnModuleDestroy {
     }
   }
 
-  transaction<T>(operation: () => T): T {
+  transaction<T>(operation: () => T & Synchronous<T>): T {
     this.connection.exec('BEGIN IMMEDIATE');
     try {
       const result = operation();
