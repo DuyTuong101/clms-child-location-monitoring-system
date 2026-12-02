@@ -38,6 +38,7 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 ### Geofences and monitoring
 
 - Each child profile stores at most one geofence. Editing can keep the shape or replace it. Require a positive radius for circles and a positive area with a non-self-intersecting boundary for four-point shapes. Count boundary points as `INSIDE` for either shape.
+- Use the [SCRUM-10 specification](scrum-10-circular-geofence.md) for circular geofence configuration, activation, and changes to an active circle.
 - Turning monitoring on checks usable data immediately, alerts if the child is outside, and returns `UNKNOWN` when no usable location is available. Turning it off stops checks and new out-of-area alerts.
 - While monitoring is active, a valid report stays fresh through five seconds after `Gps.updated_at`. Beyond that, switch to `UNKNOWN` even without new deliveries. Label any retained map marker as the last known location with its Cloud update time. Check the next newer, fresh report against the current geofence.
 
@@ -78,7 +79,6 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 
 | Open item | What to determine |
 | --- | --- |
-| Editing an active geofence | Decide when a saved change takes effect, when CLMS rechecks the location, and what happens to an open episode. |
 | Replacing or unpairing a device | Deferred to follow-up work. Decide how the parent confirms the change, how CLMS stops trusting the previous device, and when it invalidates the stored position. |
 | `UNKNOWN` during an out-of-area episode | Decide what happens if the next valid report still places the child outside. |
 | GPS quality near the boundary | Decide how to use accuracy or unreliable-location indicators when Cloud metadata is available. |

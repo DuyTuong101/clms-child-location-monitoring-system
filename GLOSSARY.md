@@ -23,3 +23,15 @@ A single-use code issued for an **Arduino device** and its intended **child prof
 **Pairing**
 
 The approved association between an **Arduino device** and a **child profile**.
+
+**Geofence**
+
+The permitted area configured for a **child profile**.
+
+**Outside episode**
+
+A period of monitoring associated with one confirmed outside condition.
+
+**Out-of-area alert**
+
+The record identifying the **child profile** and reported position that opened an **outside episode**.

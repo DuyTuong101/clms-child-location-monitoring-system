@@ -35,6 +35,26 @@ The pairing POST accepts only the code field. It trims the code and uppercases i
 
 The location GET returns the latest accepted coordinates and the [Cloud variable update time](../integrations/arduino-gps-webhook.md#payload). The stored point remains readable after the freshness window ends. See the [monitoring rules](../specs/clms-demo-1.md#geofences-and-monitoring) for how later tickets use that timestamp.
 
+## Geofence monitoring
+
+All three routes return `200` with the same snapshot for the owner of the child profile.
+
+| Request | JSON body |
+| --- | --- |
+| `GET /children/<child-id>/geofence` | Empty |
+| `PUT /children/<child-id>/geofence` | `{"type":"CIRCLE","center":{"lat":10.77,"lon":106.66},"radiusMeters":100}` |
+| `PUT /children/<child-id>/geofence/monitoring` | `{"enabled":true}` to start or `{"enabled":false}` to stop |
+
+| Response field | Value |
+| --- | --- |
+| `childId` | ID of the owned child profile. |
+| `geofence` | The saved circle in the same shape as the save body, or `null` before the first save. |
+| `monitoringEnabled` | Boolean. |
+| `result` | `INSIDE`, `OUTSIDE`, or `UNKNOWN` while monitoring is enabled, or `null` when disabled. |
+| `activeAlert` | For `OUTSIDE`, an object such as `{"id":"<alert-id>","childId":"<child-id>","location":{"lat":10.78,"lon":106.66,"updatedAt":"2026-01-01T00:00:00.125Z"}}`. For other results, `null`. |
+
+Send only the documented body fields. Enabling monitoring before saving a geofence returns `409`. Disabling without a geofence returns the empty snapshot. Use `activeAlert.id` to identify the current banner and `GET /children/<child-id>/location` to refresh the map. See the [SCRUM-10 specification](../specs/scrum-10-circular-geofence.md) for evaluation and alert rules.
+
 ## Browser session and errors
 
 Use one `http://localhost` origin for the website and API. With a separate dev server, proxy relative API requests through the website origin and preserve the browser-facing host. The browser manages the eight-hour session cookie with `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`. `localhost` supports the Secure cookie over local HTTP in compatible clients. [Secure-cookie behavior](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#secure)
@@ -47,4 +67,4 @@ Responses use `Cache-Control: no-store` and omit credentials from JSON bodies. T
 | `401` | Login credentials are invalid, or a protected request has no valid session. |
 | `403` | The backend refused a cross-origin write. |
 | `404` | The profile ID is unknown to the authenticated parent. A profile owned by another parent returns this same response. |
-| `409` | The email is already registered, or a valid code conflicts with an existing pairing. |
+| `409` | The email is already registered, a valid code conflicts with an existing pairing, or monitoring requires a saved geofence. |

@@ -44,3 +44,16 @@ The local implementation passed lint, typecheck, 1 unit test, 35 HTTP E2E tests,
 | Pass | Real-phone delivery | On 2026-12-03 ICT, the paired iPhone sent GPS through Arduino Cloud, the team's Apps Script relay, and a Quick Tunnel to the compiled backend at `f74a4fa`. Owner reads returned `200` with successive Cloud update times `18:41:22.260Z` and `18:41:23.278Z` on 2026-12-02 UTC. Age at each read was at most 4,610 ms and 3,770 ms, respectively. The other parent received `404` after each update. |
 | Pass | Late report after live delivery | A synthetic report sent over loopback for the same pairing had a Cloud timestamp newer than the stored position and an age above five seconds. Ingress returned `400`, and the owner read the same position and timestamp. The relay's previous destination was restored and verified. The tunnel was closed and the isolated test database was removed. |
 | Pending | Integrated GitHub CI | Verify Backend CI on the exact revision integrated into `main`. Record the run URL with the Jira acceptance results. |
+
+## SCRUM-10 circular geofence monitoring
+
+The local backend passed lint, typecheck, 1 unit test, 54 HTTP E2E tests, and build on Node.js 22.23.2. The HTTP run included [19 circular-geofence tests](../../backend/test/circular-geofence.e2e-spec.ts) using fictitious profiles and controlled GPS.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Configure and protect a circle | The owner saved a disabled circle before pairing and replaced it. Invalid input returned `400`. Requests with missing, revoked, or expired sessions returned `401`. Cross-origin writes returned `403`, and another parent's access returned the same `404` as an unknown profile. Owner reads showed that rejected writes preserved the circle. |
+| Pass | Enable and disable | Inside and boundary points returned `INSIDE`. An outside point across the antimeridian remained distinct from the center. An outside point precisely five seconds old opened an alert immediately. Missing and older positions returned `UNKNOWN`. Disabling cleared the alert while GPS continued to update. Enabling again outside produced a new ID. |
+| Pass | Track one outside episode | Repeated outside reports kept the opening alert and timestamp while the map position advanced. Replays, equal and older GPS times, and rejected reports preserved the alert. An inside report cleared it, and the next exit opened a new alert. |
+| Pass | Edit during monitoring | A changed circle took effect in the save response. Identical geometry preserved the result, including equivalent coordinate encodings at the antimeridian or a pole. A stale point on edit yielded `UNKNOWN`. A new outside point restored the same alert ID, and a new inside point closed the held episode. |
+| Pass | Migrate, restart, and retry | A SQLite file with the v5 schema and existing demo data upgraded on restart. The owner could reuse the session and paired GPS. The open alert survived restarts, including while hidden. Two concurrent outside deliveries preserved the newest point. A forced alert-write failure rolled back the position and event reservation, and retrying the same report worked. |
+| Pending | Integrated verification | Run Backend CI on the merged SCRUM-10 revision. Rehearse the banner in the website after SCRUM-12. |

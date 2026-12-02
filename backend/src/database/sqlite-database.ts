@@ -56,6 +56,20 @@ const migrations = [
     event_id TEXT NOT NULL,
     PRIMARY KEY (child_profile_id, event_id)
   ) STRICT;`,
+  `CREATE TABLE child_geofences (
+    child_profile_id TEXT PRIMARY KEY NOT NULL REFERENCES child_profiles (id) ON DELETE CASCADE,
+    center_lat REAL NOT NULL CHECK (center_lat BETWEEN -90 AND 90),
+    center_lon REAL NOT NULL CHECK (center_lon BETWEEN -180 AND 180),
+    radius_meters REAL NOT NULL CHECK (radius_meters > 0 AND radius_meters <= 1.7976931348623157e308),
+    result TEXT CHECK (result IN ('INSIDE', 'OUTSIDE', 'UNKNOWN'))
+  ) STRICT;
+  CREATE TABLE child_open_geofence_alerts (
+    child_profile_id TEXT PRIMARY KEY NOT NULL REFERENCES child_geofences (child_profile_id) ON DELETE CASCADE,
+    id TEXT UNIQUE NOT NULL,
+    lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+    lon REAL NOT NULL CHECK (lon BETWEEN -180 AND 180),
+    updated_at INTEGER NOT NULL
+  ) STRICT;`,
 ];
 
 @Injectable()
