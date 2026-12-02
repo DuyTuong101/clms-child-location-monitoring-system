@@ -1,0 +1,46 @@
+import { timingSafeEqual } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
+import type { RequestHandler } from 'express';
+
+export const ARDUINO_WEBHOOK_ROUTE = 'webhooks/arduino/gps';
+export const arduinoWebhookPath = `/${ARDUINO_WEBHOOK_ROUTE}`;
+
+@Injectable()
+export class ArduinoWebhookAccess {
+  private readonly token: Buffer | undefined;
+  private readonly deviceId: string | undefined;
+
+  constructor() {
+    const token = process.env.CLMS_ARDUINO_WEBHOOK_TOKEN;
+    const deviceId = process.env.CLMS_ARDUINO_WEBHOOK_DEVICE_ID;
+    if (token && /^[A-Za-z0-9_-]{43}$/.test(token) && deviceId?.trim()) {
+      const decoded = Buffer.from(token, 'base64url');
+      if (decoded.toString('base64url') === token) {
+        this.token = Buffer.from(token);
+        this.deviceId = deviceId;
+      }
+    }
+  }
+
+  readonly requireToken: RequestHandler = (request, response, next) => {
+    const receivedAt = Date.now();
+    const prefix = `${arduinoWebhookPath}/`;
+    const candidate = Buffer.from(request.originalUrl.slice(prefix.length));
+    if (
+      request.method !== 'POST' ||
+      !request.originalUrl.startsWith(prefix) ||
+      !this.token ||
+      candidate.length !== this.token.length ||
+      !timingSafeEqual(candidate, this.token)
+    ) {
+      response.status(404).json({ statusCode: 404, message: 'Not Found' });
+      return;
+    }
+    response.locals.arduinoReceivedAt = receivedAt;
+    next();
+  };
+
+  permitsDevice(deviceId: string): boolean {
+    return deviceId === this.deviceId;
+  }
+}

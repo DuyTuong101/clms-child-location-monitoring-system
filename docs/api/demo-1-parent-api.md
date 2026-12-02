@@ -27,10 +27,13 @@ Send bodies as `application/json`. Replace the angle-bracketed placeholders with
 | `PATCH /children/<child-id>` | `{"displayName":"Child A Updated"}` | `200` with `{"id":"<child-id>","displayName":"Child A Updated"}` for an owned profile. |
 | `POST /children/<child-id>/pairing` | `{"code":"<pairing-code>"}` | `201` with `{"pairing":{"deviceId":"<device-id>","thingId":"<thing-id>","pairedAt":"2026-01-01T00:00:00.000Z"}}`. |
 | `GET /children/<child-id>/pairing` | Empty | `200` with the same pairing shape, or `{"pairing":null}` when the owned profile has no device. |
+| `GET /children/<child-id>/location` | Empty | `200` with `{"childId":"<child-id>","location":{"lat":12.345678,"lon":98.765432,"updatedAt":"2026-01-01T00:00:00.125Z"}}`, or `{"childId":"<child-id>","location":null}` before the first accepted report. |
 
 Register with a valid email and a password of 12–128 UTF-16 code units. The API trims and lowercases email addresses and normalizes passwords with Unicode NFKC. The password hasher accepts up to 4,096 UTF-8 bytes after normalization. Send only `displayName` in a PATCH body. The trimmed name must contain 1–100 characters.
 
 The pairing POST accepts only the code field. It trims the code and uppercases it before validating its 12-character Base32 Crockford format. `pairedAt` is the UTC timestamp of the association.
+
+The location GET returns the latest accepted coordinates and the [Cloud variable update time](../integrations/arduino-gps-webhook.md#payload). The stored point remains readable after the freshness window ends. See the [monitoring rules](../specs/clms-demo-1.md#geofences-and-monitoring) for how later tickets use that timestamp.
 
 ## Browser session and errors
 

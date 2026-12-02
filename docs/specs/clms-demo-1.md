@@ -33,7 +33,7 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 - Each child profile belongs to one parent. Check the server-side session and scope every protected child-facing read or write to the authenticated parent. Store salted password hashes, revoke sessions on sign-out, and omit passwords, hashes, and session credentials from API bodies and logs.
 - For localhost, session details, and demo fixtures, use the [parent API handoff](../api/demo-1-parent-api.md). For SQLite and session storage rationale, read the [ADR](../adr/0001-use-sqlite-backed-parent-sessions.md).
 - SCRUM-8 pairing status is `verified` at the backend HTTP boundary. The demo team issues a code for a prepared Arduino device and an intended child profile. The signed-in owner can redeem the code once before it expires at 30 minutes. Issuing another code for the same device and profile supersedes the previous unused code. See the [pairing architecture](../architecture/demo-1-pairing.md) for the components and trust boundaries.
-- Arduino IoT Remote sends GPS through Arduino Cloud. For the payload, device matching, ingress authentication, ordering, and receiver tests, use the [webhook contract](../integrations/arduino-gps-webhook.md).
+- Arduino IoT Remote sends GPS through Arduino Cloud. See the [SCRUM-9 GPS ingestion spec](scrum-9-gps-ingestion.md) for the receiver, parent API, and acceptance sources.
 
 ### Geofences and monitoring
 
@@ -68,11 +68,16 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 
 ## Further Notes
 
+### Frontend integration after SCRUM-12
+
+- Agree on the frontend revision to integrate. Replace demo data for sign-in, child profiles, pairing codes, GPS, geofences, monitoring, and exit alerts with the corresponding backend endpoints. Use the [parent API handoff](../api/demo-1-parent-api.md) for same-origin sessions and payloads. Map `location.lat`, `location.lon`, and `location.updatedAt` to the map view model and render `location: null` before the first accepted fix.
+- Rehearse the integrated website on localhost with two fictitious parents and a real test phone. Cover the setup and monitoring flows in [Testing Decisions](#testing-decisions), GPS expiry and recovery, and the other parent's denied access. Record the tested revisions and observed results in the [backend acceptance checklist](../acceptance/clms-demo-1.md).
+- Review the demo UI actions that require separate scope decisions. These include browsing unpaired devices, a parent display name, alert history and read/unread controls, and monitoring interruption notifications. Use [Open Decisions and Verification](#open-decisions-and-verification) for device replacement, unpairing, MFA, and GPS loss warnings.
+
 ### Open Decisions and Verification
 
 | Open item | What to determine |
 | --- | --- |
-| Webhook ingress verification | In SCRUM-9, decide how Arduino Cloud reaches the local receiver for the real-phone check and verify the token over that connection. Use the captured payload fixture for local tests. |
 | Editing an active geofence | Decide when a saved change takes effect, when CLMS rechecks the location, and what happens to an open episode. |
 | Replacing or unpairing a device | Deferred to follow-up work. Decide how the parent confirms the change, how CLMS stops trusting the previous device, and when it invalidates the stored position. |
 | `UNKNOWN` during an out-of-area episode | Decide what happens if the next valid report still places the child outside. |
@@ -89,7 +94,7 @@ For the original security requirements, see Answer 16 in the [group document](ht
 | Requirement | Ticket | Verification | Status |
 | --- | --- | --- | --- |
 | SEC1. Prevent unauthorized access and changes | SCRUM-7 through SCRUM-12 | Read the [backend checklist](../acceptance/clms-demo-1.md) for observed access and pairing results. Verify authorization on later routes as they are added. | SCRUM-7 and SCRUM-8 backend acceptance verified. SEC1 overall partial. |
-| SEC2. Protect location authenticity and integrity | SCRUM-6, SCRUM-8, SCRUM-9, SCRUM-12 | Verify HTTPS, ingress authentication, approved device identity, invalid or stale reports, replay, out-of-order events, and expiry. | Webhook contract documented. Device pairing verified. GPS ingress verification pending. |
+| SEC2. Protect location authenticity and integrity | SCRUM-6, SCRUM-8, SCRUM-9, SCRUM-12 | Verify HTTPS, ingress authentication, approved device identity, invalid or stale reports, replay, out-of-order events, and expiry. | Read the [backend checklist](../acceptance/clms-demo-1.md) for observed results and pending evidence. |
 | SEC3. Limit service exhaustion and preserve alerts | Dedicated ticket pending | Test limits and monitoring under mixed load, durable alerts and warnings, recovery after restart, retries, and degraded status. | Open. |
 | SR1. Detect loss of location reporting | SCRUM-12 covers the demo expiry and recovery behavior | Stop reports, check `UNKNOWN` and the last-known timestamp, then recover with a fresh report. Evaluate durable warnings and the proposed one-second warning deadline separately. | Demo coverage planned. Full verification pending. |
 | SR2. Prevent unsafe use of location data | SCRUM-8 through SCRUM-12 cover parts of pairing, validation, and classification | Test incorrect associations, invalid and stale data, replays, and recovery. Verify location quality, checker disagreement, and warnings separately. | Demo coverage planned. Full verification pending. |
