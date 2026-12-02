@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "clms-arduino-webhook",
+  "main": "cloudflare/src/index.ts",
+  "compatibility_date": "2026-11-30",
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "clms-arduino-readings",
+      "database_id": "1dfe3a42-5d0d-481f-b61e-bdaf071f37ac",
+      "migrations_dir": "cloudflare/migrations"
+    }
+  ]
+}

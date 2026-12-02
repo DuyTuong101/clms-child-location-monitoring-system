@@ -24,11 +24,14 @@ Send bodies as `application/json`. Replace the angle-bracketed placeholders with
 | `POST /auth/logout` | Empty | `204` with an empty body. Revokes the current session and clears the cookie. |
 | `GET /children` | Empty | `200` with an array such as `[{"id":"<child-id>","displayName":"Demo Child A"}]`, or `[]` when the parent has no profiles. |
 | `GET /children/<child-id>` | Empty | `200` with `{"id":"<child-id>","displayName":"Demo Child A"}` for an owned profile. |
+| `GET /children/<child-id>/location` | Empty | `200` with `{"location":null}` before the first GPS report, or the latest coordinates and timestamps for an owned profile. |
 | `PATCH /children/<child-id>` | `{"displayName":"Child A Updated"}` | `200` with `{"id":"<child-id>","displayName":"Child A Updated"}` for an owned profile. |
 | `POST /children/<child-id>/pairing` | `{"code":"<pairing-code>"}` | `201` with `{"pairing":{"deviceId":"<device-id>","thingId":"<thing-id>","pairedAt":"2026-01-01T00:00:00.000Z"}}`. |
 | `GET /children/<child-id>/pairing` | Empty | `200` with the same pairing shape, or `{"pairing":null}` when the owned profile has no device. |
 
 Register with a valid email and a password of 12–128 UTF-16 code units. The API trims and lowercases email addresses and normalizes passwords with Unicode NFKC. The password hasher accepts up to 4,096 UTF-8 bytes after normalization. Send only `displayName` in a PATCH body. The trimmed name must contain 1–100 characters.
+
+The location endpoint requires the owner's session and returns the latest accepted GPS report only. It does not expose a history or classify location freshness.
 
 The pairing POST accepts only the code field. It trims the code and uppercases it before validating its 12-character Base32 Crockford format. `pairedAt` is the UTC timestamp of the association.
 

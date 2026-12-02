@@ -21,6 +21,21 @@ type ChildProfile = {
 
 type OwnedProfile = { parentId: string; profileId: string };
 
+type ChildLocationRow = {
+  id: string;
+  latitude: number | null;
+  longitude: number | null;
+  gps_updated_at: number | null;
+  received_at: number | null;
+};
+
+type ChildLocation = {
+  latitude: number;
+  longitude: number;
+  updatedAt: string;
+  receivedAt: string;
+};
+
 const renameBody = z.strictObject({
   displayName: z.string().trim().min(1).max(100),
 });
@@ -51,6 +66,38 @@ class ChildProfiles {
       throw new NotFoundException();
     }
     return profile;
+  }
+
+  location(owner: OwnedProfile): ChildLocation | null {
+    const row = this.database.connection
+      .prepare(
+        `
+      SELECT profile.id, location.latitude, location.longitude,
+        location.gps_updated_at, location.received_at
+      FROM child_profiles AS profile
+      LEFT JOIN child_locations AS location
+        ON location.child_profile_id = profile.id
+      WHERE profile.id = $profileId AND profile.parent_id = $parentId
+    `,
+      )
+      .get(owner) as ChildLocationRow | undefined;
+    if (!row) {
+      throw new NotFoundException();
+    }
+    if (
+      row.latitude === null ||
+      row.longitude === null ||
+      row.gps_updated_at === null ||
+      row.received_at === null
+    ) {
+      return null;
+    }
+    return {
+      latitude: row.latitude,
+      longitude: row.longitude,
+      updatedAt: new Date(row.gps_updated_at).toISOString(),
+      receivedAt: new Date(row.received_at).toISOString(),
+    };
   }
 
   rename(owner: OwnedProfile, displayName: string): ChildProfile {
@@ -84,6 +131,14 @@ class ChildrenController {
     @Param('id') profileId: string,
   ): ChildProfile {
     return this.profiles.get({ parentId, profileId });
+  }
+
+  @Get(':id/location')
+  location(
+    @CurrentUser('id') parentId: string,
+    @Param('id') profileId: string,
+  ): { location: ChildLocation | null } {
+    return { location: this.profiles.location({ parentId, profileId }) };
   }
 
   @Patch(':id')

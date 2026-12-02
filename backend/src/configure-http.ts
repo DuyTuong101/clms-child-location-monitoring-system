@@ -14,7 +14,7 @@ import type { Request, RequestHandler } from 'express';
 
 export const PARENT_AUTH_ROUTE = 'auth';
 export const CHILDREN_ROUTE = 'children';
-const parentApiPaths = [PARENT_AUTH_ROUTE, CHILDREN_ROUTE].map(
+const apiPaths = [PARENT_AUTH_ROUTE, CHILDREN_ROUTE, 'integrations/arduino'].map(
   (route) => `/${route}`,
 );
 
@@ -24,14 +24,14 @@ class ParentApiExceptionFilter extends BaseExceptionFilter {
 
   override catch(exception: unknown, host: ArgumentsHost): void {
     const path = host.switchToHttp().getRequest<Request>().path.toLowerCase();
-    const isParentApi = parentApiPaths.some(
+    const isApiPath = apiPaths.some(
       (root) => path === root || path.startsWith(`${root}/`),
     );
     const isMalformedRequest =
       exception instanceof BadRequestException &&
       (exception.cause instanceof SyntaxError ||
         exception.cause instanceof URIError);
-    if (!isParentApi && !isMalformedRequest) {
+    if (!isApiPath && !isMalformedRequest) {
       super.catch(exception, host);
       return;
     }
@@ -41,7 +41,7 @@ class ParentApiExceptionFilter extends BaseExceptionFilter {
         ? exception.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR;
     if (status >= 500) {
-      this.logger.error(`Parent API request failed with status ${status}.`);
+      this.logger.error(`API request failed with status ${status}.`);
     }
 
     super.catch(
@@ -56,7 +56,7 @@ export function configureHttp(app: INestApplication): void {
     response.setHeader('Cache-Control', 'no-store');
     next();
   };
-  app.use(parentApiPaths, disableCaching);
+  app.use(apiPaths, disableCaching);
   app.enableCsrfProtection();
   app.useGlobalFilters(new ParentApiExceptionFilter(app.getHttpAdapter()));
   app.useGlobalPipes(
