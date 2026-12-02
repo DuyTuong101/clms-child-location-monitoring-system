@@ -68,6 +68,12 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 
 ## Further Notes
 
+### Frontend integration after SCRUM-12
+
+- Agree on the frontend revision to integrate. Replace demo data for sign-in, child profiles, pairing codes, GPS, geofences, monitoring, and exit alerts with the corresponding backend endpoints. Use the [parent API handoff](../api/demo-1-parent-api.md) for same-origin sessions and payloads. Map `location.lat`, `location.lon`, and `location.updatedAt` to the map view model and render `location: null` before the first accepted fix.
+- Rehearse the integrated website on localhost with two fictitious parents and a real test phone. Cover the setup and monitoring flows in [Testing Decisions](#testing-decisions), GPS expiry and recovery, and the other parent's denied access. Record the tested revisions and observed results in the [backend acceptance checklist](../acceptance/clms-demo-1.md).
+- Review the demo UI actions that require separate scope decisions. These include browsing unpaired devices, a parent display name, alert history and read/unread controls, and monitoring interruption notifications. Use [Open Decisions and Verification](#open-decisions-and-verification) for device replacement, unpairing, MFA, and GPS loss warnings.
+
 ### Open Decisions and Verification
 
 | Open item | What to determine |
