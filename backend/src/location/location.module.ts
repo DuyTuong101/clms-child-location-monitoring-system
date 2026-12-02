@@ -16,16 +16,19 @@ import { CurrentUser, Public } from '@nestjs/authentication';
 import type { Response } from 'express';
 import { CHILDREN_ROUTE } from '../configure-http.js';
 import { DatabaseModule, SqliteDatabase } from '../database/sqlite-database.js';
+import { ChildGeofences } from '../geofences/child-geofences.js';
+import { GeofencesModule } from '../geofences/geofences.module.js';
 import {
   ARDUINO_WEBHOOK_ROUTE,
   ArduinoWebhookAccess,
 } from './arduino-webhook-access.js';
+import { isUsableGpsTime, reportedPosition } from './gps-position.js';
 import { gpsReport, type GpsReport } from './gps-report.js';
 
-const maxReportAge = 5_000;
-
-type Position = { lat: number; lon: number; updatedAt: string };
-type ChildLocation = { childId: string; location: Position | null };
+type ChildLocation = {
+  childId: string;
+  location: ReturnType<typeof reportedPosition> | null;
+};
 type OwnedChild = { parentId: string; childId: string };
 type LocationRow =
   | { lat: null; lon: null; updated_at: null }
@@ -33,13 +36,16 @@ type LocationRow =
 
 @Injectable()
 class ChildLocations {
-  constructor(private readonly database: SqliteDatabase) {}
+  constructor(
+    private readonly database: SqliteDatabase,
+    private readonly geofences: ChildGeofences,
+  ) {}
 
   record(
-    { eventId, deviceId, thingId, lat, lon, updatedAt }: GpsReport,
+    { eventId, deviceId, thingId, ...position }: GpsReport,
     receivedAt: number,
   ): void {
-    const age = receivedAt - updatedAt;
+    const { lat, lon, updatedAt } = position;
     const rejectForAge = this.database.transaction(() => {
       const { connection } = this.database;
       const pairing = connection
@@ -65,11 +71,11 @@ class ChildLocations {
       if (reservation.changes === 0) {
         return false;
       }
-      if (age < 0 || age > maxReportAge) {
+      if (!isUsableGpsTime(updatedAt, receivedAt)) {
         return true;
       }
 
-      connection
+      const update = connection
         .prepare(
           `INSERT INTO child_latest_locations (child_profile_id, lat, lon, updated_at)
            VALUES (?, ?, ?, ?)
@@ -78,6 +84,9 @@ class ChildLocations {
            WHERE excluded.updated_at > child_latest_locations.updated_at`,
         )
         .run(pairing.childId, lat, lon, updatedAt);
+      if (update.changes !== 0) {
+        this.geofences.evaluateAcceptedPosition(pairing.childId, position);
+      }
       return false;
     });
     if (rejectForAge) {
@@ -104,11 +113,11 @@ class ChildLocations {
       location:
         row.updated_at === null
           ? null
-          : {
+          : reportedPosition({
               lat: row.lat,
               lon: row.lon,
-              updatedAt: new Date(row.updated_at).toISOString(),
-            },
+              updatedAt: row.updated_at,
+            }),
     };
   }
 }
@@ -149,7 +158,7 @@ class ChildLocationController {
 }
 
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, GeofencesModule],
   controllers: [ArduinoWebhookController, ChildLocationController],
   providers: [ArduinoWebhookAccess, ChildLocations],
 })

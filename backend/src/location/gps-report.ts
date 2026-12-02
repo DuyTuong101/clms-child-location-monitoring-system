@@ -1,12 +1,10 @@
 import { z } from 'zod';
+import { gpsCoordinateFields } from './gps-position.js';
 
 const identifier = z.string().refine((value) => value.trim().length > 0);
 
 const gps = z.object({
-  value: z.object({
-    lat: z.number().min(-90).max(90),
-    lon: z.number().min(-180).max(180),
-  }),
+  value: z.object(gpsCoordinateFields),
   updated_at: z.iso
     .datetime()
     .regex(/T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/)

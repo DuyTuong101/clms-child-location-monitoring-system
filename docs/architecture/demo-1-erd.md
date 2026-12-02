@@ -10,6 +10,8 @@ erDiagram
     arduino_devices ||--o| child_device_pairings : participates
     child_device_pairings ||--o| child_latest_locations : holds
     child_device_pairings ||--o{ arduino_gps_events : identifies
+    child_profiles ||--o| child_geofences : configures
+    child_geofences ||--o| child_open_geofence_alerts : holds
     parents {
         text id PK
         text email UK
@@ -55,6 +57,20 @@ erDiagram
         text child_profile_id PK, FK
         text event_id PK
     }
+    child_geofences {
+        text child_profile_id PK, FK
+        real center_lat
+        real center_lon
+        real radius_meters
+        text result
+    }
+    child_open_geofence_alerts {
+        text child_profile_id PK, FK
+        text id UK
+        real lat
+        real lon
+        integer updated_at
+    }
 ```
 
 ## Migration v4
@@ -73,9 +89,15 @@ The startup migrator adds two `STRICT` tables to the existing database. A pairin
 
 The ingest transaction uses `BEGIN IMMEDIATE` to check the pairing, reserve the event ID, and conditionally advance the position as one write. The [webhook contract](../integrations/arduino-gps-webhook.md#report-ordering-and-responses) defines which events can advance it.
 
+## Migration v6
+
+The startup migrator adds two `STRICT` tables and preserves v5 data. A profile owns at most one circle. A `NULL` result encodes disabled monitoring. An open alert has its own ID and copies the opening coordinates and Cloud update time in Unix milliseconds, so subsequent location writes can advance the map position independently. Closing an alert deletes its row. Profile deletion cascades to the circle and its open alert.
+
+Parent writes check ownership, change configuration or monitoring, evaluate when required, and read the response snapshot in one `BEGIN IMMEDIATE` transaction. The API returns the snapshot after commit. The owner GET joins the circle and alert in one query. GPS ingestion evaluates the active circle only when its conditional position upsert advances the stored point, using the existing ingest transaction for the event ID, position, result, and open alert. The [SCRUM-10 specification](../specs/scrum-10-circular-geofence.md) defines when an episode opens, remains open, or closes.
+
 ## Relationships for later tickets
 
 | Ticket | Relationship to design |
 | --- | --- |
-| [SCRUM-10](https://clms-ase.atlassian.net/browse/SCRUM-10) and [SCRUM-11](https://clms-ase.atlassian.net/browse/SCRUM-11) | Associate one geofence and its monitoring state with the child profile. Associate each out-of-area episode with the child and the accepted position that opened it. |
+| [SCRUM-11](https://clms-ase.atlassian.net/browse/SCRUM-11) | Extend the single geofence on a child profile to support a four-point shape. |
 | [SCRUM-12](https://clms-ase.atlassian.net/browse/SCRUM-12) | Derive freshness from the newest accepted position. Retain that position and its timestamp for the last-known view while monitoring reports `UNKNOWN`. |
