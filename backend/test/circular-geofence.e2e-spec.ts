@@ -355,6 +355,20 @@ describe('Circular geofence (e2e)', () => {
     );
   });
 
+  it('preserves the separation between neighboring longitudes across the antimeridian', async () => {
+    const point = { lat: 0, lon: -180 };
+    const nearAntimeridian = {
+      ...circle,
+      center: { lat: 0, lon: 179.99999999999997 },
+      radiusMeters: 1e-9,
+    };
+    await pair();
+    await saveCircle(nearAntimeridian).expect(200);
+    await sendPosition('across-antimeridian', 0, point).expect(204);
+    const enabled = await setMonitoring(true).expect(200);
+    expectAlert(enabled.body, 0, point, nearAntimeridian);
+  });
+
   it('protects monitoring writes with the owner session and strict JSON validation', async () => {
     const disabled = { ...emptyState(), geofence: circle };
     const route = `${geofencePath()}/monitoring`;
@@ -478,6 +492,27 @@ describe('Circular geofence (e2e)', () => {
       activeAlert: next,
     });
   });
+
+  it.each([
+    ['the antimeridian', { lat: 0, lon: 180 }, { lat: 0, lon: -180 }],
+    ['a pole', { lat: 90, lon: 0 }, { lat: 90, lon: 90 }],
+  ] as const)(
+    'preserves the alert when equivalent coordinates describe the center at %s',
+    async (_place, originalCenter, equivalentCenter) => {
+      const original = { ...circle, center: originalCenter };
+      await pair();
+      await saveCircle(original).expect(200);
+      await sendPosition('outside-before-equivalent-edit', 0).expect(204);
+      const enabled = await setMonitoring(true).expect(200);
+      const alert = expectAlert(enabled.body, 0, outside, original);
+
+      vi.setSystemTime(start + 5_001);
+      const equivalent = { ...circle, center: equivalentCenter };
+      const state = { ...monitored('OUTSIDE', equivalent), activeAlert: alert };
+      await saveCircle(equivalent).expect(200, state);
+      await readGeofence().expect(200, state);
+    },
+  );
 
   it.each(['OUTSIDE', 'INSIDE'] as const)(
     'hides the banner on an active edit with old GPS and handles a new %s report',

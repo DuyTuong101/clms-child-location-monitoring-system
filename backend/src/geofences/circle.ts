@@ -23,22 +23,34 @@ function latitudeCosine(degrees: number): number {
   return Math.abs(degrees) === 90 ? 0 : Math.cos(degrees * radiansPerDegree);
 }
 
+function longitudeSeparation(left: number, right: number): number {
+  const difference = Math.abs(left - right);
+  return difference <= 180
+    ? difference
+    : 180 - Math.abs(left) + (180 - Math.abs(right));
+}
+
+export function sameCircle(left: Circle, right: Circle): boolean {
+  return (
+    left.radiusMeters === right.radiusMeters &&
+    left.center.lat === right.center.lat &&
+    (Math.abs(left.center.lat) === 90 ||
+      longitudeSeparation(left.center.lon, right.center.lon) === 0)
+  );
+}
+
 export function contains(
   { center, radiusMeters }: Circle,
   { lat, lon }: GpsPosition,
 ): boolean {
-  const longitudeDifference = Math.abs(lon - center.lon);
-  const shortestLongitudeDifference = Math.min(
-    longitudeDifference,
-    360 - longitudeDifference,
-  );
+  const longitudeDifference = longitudeSeparation(lon, center.lon);
   const latitudeScale = latitudeCosine(lat) * latitudeCosine(center.lat);
   const distanceHaversine =
     haversine(lat - center.lat) +
-    latitudeScale * haversine(shortestLongitudeDifference);
+    latitudeScale * haversine(longitudeDifference);
   const antipodalHaversine =
     haversine(lat + center.lat) +
-    latitudeScale * haversine(180 - shortestLongitudeDifference);
+    latitudeScale * haversine(180 - longitudeDifference);
   const distanceMeters =
     2 *
     earthRadiusMeters *

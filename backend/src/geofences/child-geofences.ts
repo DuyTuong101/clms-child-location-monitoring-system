@@ -10,7 +10,7 @@ import {
   isUsableGpsTime,
   reportedPosition,
 } from '../location/gps-position.js';
-import { type Circle, contains } from './circle.js';
+import { type Circle, contains, sameCircle } from './circle.js';
 
 type OwnedChild = { parentId: string; childId: string };
 type GeofenceResult = 'INSIDE' | 'OUTSIDE' | 'UNKNOWN';
@@ -97,7 +97,11 @@ export class ChildGeofences {
       if (update.changes === 0) {
         return current;
       }
-      if (current.monitoringEnabled) {
+      if (
+        current.monitoringEnabled &&
+        current.geofence &&
+        !sameCircle(current.geofence, circle)
+      ) {
         this.evaluate(
           owner.childId,
           circle,
@@ -133,7 +137,13 @@ export class ChildGeofences {
   }
 
   evaluateAcceptedPosition(childId: string, position: GpsPosition): void {
-    const row = this.database.connection
+    const { connection } = this.database;
+    if (!connection.isTransaction) {
+      throw new Error(
+        'Accepted GPS must be evaluated in the ingestion transaction.',
+      );
+    }
+    const row = connection
       .prepare(
         `SELECT center_lat AS lat, center_lon AS lon, radius_meters AS radiusMeters
          FROM child_geofences WHERE child_profile_id = ? AND result IS NOT NULL`,
