@@ -29,3 +29,4 @@ npm run start:prod
 - Run `npm run test:e2e` from `backend/` to check API behavior. See the [Backend CI workflow](../.github/workflows/backend-ci.yml) for the full check sequence.
 - Keep Vite 8's TypeScript path resolution enabled in Vitest so Nest-generated aliases resolve in tests.
 - To seed demo profiles or connect the website, use the [parent API handoff](../docs/api/demo-1-parent-api.md).
+- To test real GPS on your own phone and backend, follow the [independent webhook setup](../docs/integrations/arduino-gps-webhook.md#run-the-live-demo-receiver-on-windows).
