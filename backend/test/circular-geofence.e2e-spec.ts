@@ -1072,6 +1072,7 @@ describe('Geofence monitoring (e2e)', () => {
   it.each([null, 'INSIDE', 'OUTSIDE', 'UNKNOWN'] as const)(
     'upgrades a v6 circle with result %s and preserves the saved snapshot',
     async (result) => {
+      const wasUnknown = result === 'UNKNOWN';
       await pair();
       await saveGeofence().expect(200);
       const position = result === 'INSIDE' ? inside : outside;
@@ -1079,7 +1080,7 @@ describe('Geofence monitoring (e2e)', () => {
       let heldAlert: ReturnType<typeof expectAlert> | null = null;
       if (result !== null) {
         const enabled = await setMonitoring(true).expect(200);
-        if (result === 'UNKNOWN') {
+        if (wasUnknown) {
           heldAlert = expectAlert(enabled.body, 0);
           vi.setSystemTime(start + 5_001);
           await saveGeofence({ ...circle, radiusMeters: 600 }).expect(200);
@@ -1101,19 +1102,23 @@ describe('Geofence monitoring (e2e)', () => {
         database.close();
       }
 
-      vi.setSystemTime(start + (result === 'UNKNOWN' ? 6_000 : 5_000));
+      vi.setSystemTime(start + (wasUnknown ? 6_000 : 5_000));
       await startApp();
       await readLocation().expect(200, {
         childId: childA,
         location: { ...position, updatedAt: cloudTime(0) },
-        locationStatus: result === 'UNKNOWN' ? 'LAST_KNOWN' : 'FRESH',
+        locationStatus: wasUnknown ? 'LAST_KNOWN' : 'FRESH',
       });
       await readGeofence().expect(200, before.body);
-      const upgraded = app
-        .get(SqliteDatabase)
-        .connection.prepare('PRAGMA user_version')
-        .get();
+      const { connection } = app.get(SqliteDatabase);
+      const upgraded = connection.prepare('PRAGMA user_version').get();
       expect(upgraded).toEqual({ user_version: 7 });
+      const migratedGeofence = connection
+        .prepare(
+          'SELECT result FROM child_geofences WHERE child_profile_id = ?',
+        )
+        .get(childA);
+      expect(migratedGeofence).toEqual({ result });
       await app.close();
       vi.setSystemTime(start + 6_000);
       await startApp();
