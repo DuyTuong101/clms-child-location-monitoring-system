@@ -261,44 +261,6 @@ describe('Geofence monitoring (e2e)', () => {
     expect(count).toEqual({ count: 1 });
   });
 
-  it('protects polygon settings from other parents and unusable sessions', async () => {
-    const disabled = { ...emptyState(), geofence: polygon };
-    await saveGeofence(polygon).expect(200, disabled);
-    const edited = { ...polygon, points: [...polygon.points].reverse() };
-
-    for (const childId of [childA, 'unknown-profile']) {
-      await readGeofence(childId, cookieB).expect(404, notFound);
-      await saveGeofence(edited, childId, cookieB).expect(404, notFound);
-      await setMonitoring(true, childId, cookieB).expect(404, notFound);
-      await readGeofence().expect(200, disabled);
-    }
-    await readGeofence(childA, '').expect(401);
-    await saveGeofence(edited, childA, '').expect(401);
-    await setMonitoring(true, childA, '').expect(401);
-    await readGeofence().expect(200, disabled);
-
-    await saveGeofence(edited)
-      .set('Origin', 'https://other.example.test')
-      .expect(403);
-    await setMonitoring(true)
-      .set('Origin', 'https://other.example.test')
-      .expect(403);
-    await readGeofence().expect(200, disabled);
-
-    const revoked = await signIn(parentA);
-    await client().post('/auth/logout').set('Cookie', revoked).expect(204);
-    await saveGeofence(edited, childA, revoked).expect(401);
-    await setMonitoring(true, childA, revoked).expect(401);
-    await readGeofence().expect(200, disabled);
-
-    vi.setSystemTime(start + 8 * 60 * 60 * 1_000);
-    await readGeofence().expect(401);
-    await saveGeofence(edited).expect(401);
-    await setMonitoring(true).expect(401);
-    cookieA = await signIn(parentA);
-    await readGeofence().expect(200, disabled);
-  });
-
   it('rejects invalid four-point geometry and preserves the monitored shape and alert', async () => {
     await pair();
     await saveGeofence().expect(200);
@@ -663,34 +625,55 @@ describe('Geofence monitoring (e2e)', () => {
     }
   });
 
-  it('hides and protects a saved circle from other parents and unusable sessions', async () => {
-    const saved = { ...emptyState(), geofence: circle };
-    const edit = { ...circle, radiusMeters: 400 };
-    await saveGeofence().expect(200, saved);
+  it.each([
+    { shape: circle, edit: { ...circle, radiusMeters: 400 } },
+    {
+      shape: polygon,
+      edit: { ...polygon, points: [...polygon.points].reverse() },
+    },
+  ])(
+    'protects a saved $shape.type from other parents and unusable sessions',
+    async ({ shape, edit }) => {
+      const saved = { ...emptyState(), geofence: shape };
+      await saveGeofence(shape).expect(200, saved);
 
-    await readGeofence('unknown-profile', cookieB).expect(404, notFound);
-    await readGeofence(childA, cookieB).expect(404, notFound);
-    await saveGeofence(edit, 'unknown-profile', cookieB).expect(404, notFound);
-    await saveGeofence(edit, childA, cookieB).expect(404, notFound);
-    await readGeofence().expect(200, saved);
+      for (const childId of [childA, 'unknown-profile']) {
+        await readGeofence(childId, cookieB).expect(404, notFound);
+        await saveGeofence(edit, childId, cookieB).expect(404, notFound);
+        await setMonitoring(true, childId, cookieB).expect(404, notFound);
+        await readGeofence().expect(200, saved);
+      }
+      await client().get(geofencePath()).expect(401);
+      await client().put(geofencePath()).send(edit).expect(401);
+      await client()
+        .put(`${geofencePath()}/monitoring`)
+        .send({ enabled: true })
+        .expect(401);
+      await readGeofence().expect(200, saved);
 
-    await client().get(geofencePath()).expect(401);
-    await client().put(geofencePath()).send(edit).expect(401);
-    const revoked = await signIn(parentA);
-    await client().post('/auth/logout').set('Cookie', revoked).expect(204);
-    await readGeofence(childA, revoked).expect(401);
-    await saveGeofence(edit, childA, revoked).expect(401);
-    await saveGeofence(edit)
-      .set('Origin', 'https://other.example.test')
-      .expect(403);
-    await readGeofence().expect(200, saved);
+      await saveGeofence(edit)
+        .set('Origin', 'https://other.example.test')
+        .expect(403);
+      await setMonitoring(true)
+        .set('Origin', 'https://other.example.test')
+        .expect(403);
+      await readGeofence().expect(200, saved);
 
-    vi.setSystemTime(start + 8 * 60 * 60 * 1_000);
-    await readGeofence().expect(401);
-    await saveGeofence(edit).expect(401);
-    cookieA = await signIn(parentA);
-    await readGeofence().expect(200, saved);
-  });
+      const revoked = await signIn(parentA);
+      await client().post('/auth/logout').set('Cookie', revoked).expect(204);
+      await readGeofence(childA, revoked).expect(401);
+      await saveGeofence(edit, childA, revoked).expect(401);
+      await setMonitoring(true, childA, revoked).expect(401);
+      await readGeofence().expect(200, saved);
+
+      vi.setSystemTime(start + 8 * 60 * 60 * 1_000);
+      await readGeofence().expect(401);
+      await saveGeofence(edit).expect(401);
+      await setMonitoring(true).expect(401);
+      cookieA = await signIn(parentA);
+      await readGeofence().expect(200, saved);
+    },
+  );
 
   it('requires a saved circle to enable and returns UNKNOWN without usable GPS', async () => {
     await setMonitoring(false).expect(200, emptyState());

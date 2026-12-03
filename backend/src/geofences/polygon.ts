@@ -14,18 +14,18 @@ type Coordinate = z.infer<typeof point>;
 type PlanePoint = { x: bigint; y: bigint };
 type Boundary = [PlanePoint, PlanePoint, PlanePoint, PlanePoint];
 
-const decimalPlaces = 324;
-const degree = 10n ** BigInt(decimalPlaces);
-const halfTurn = 180n * degree;
+const maxCoordinateDecimalPlaces = 324;
+const unitsPerDegree = 10n ** BigInt(maxCoordinateDecimalPlaces);
+const halfTurn = 180n * unitsPerDegree;
 const fullTurn = 2n * halfTurn;
-const pole = 90n * degree;
+const pole = 90n * unitsPerDegree;
 
 export const polygonBody = polygonShape.refine(validPolygon);
 
 function scaledDecimal(value: number): bigint {
   const [coefficient, exponent = '0'] = value.toString().split('e');
   const [whole, fraction = ''] = coefficient.split('.');
-  const power = decimalPlaces + Number(exponent) - fraction.length;
+  const power = maxCoordinateDecimalPlaces + Number(exponent) - fraction.length;
   return BigInt(whole + fraction) * 10n ** BigInt(power);
 }
 
@@ -156,8 +156,13 @@ export function containsPolygon(
     const side = orientation(from, to, point);
     if (side === 0n && inSegmentBounds(from, to, point)) return true;
 
-    const straddlesRay = from.y > point.y !== to.y > point.y;
-    if (straddlesRay && side > 0n === to.y > from.y) inside = !inside;
+    const startsAboveRay = from.y > point.y;
+    const endsAboveRay = to.y > point.y;
+    const edgeRises = to.y > from.y;
+    const pointIsLeftOfEdge = side > 0n;
+    if (startsAboveRay !== endsAboveRay && pointIsLeftOfEdge === edgeRises) {
+      inside = !inside;
+    }
   }
   return inside;
 }

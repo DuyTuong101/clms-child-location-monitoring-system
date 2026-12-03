@@ -47,6 +47,31 @@ type AlertRow =
     }
   | { alertId: null; alertLat: null; alertLon: null; alertUpdatedAt: null };
 
+const shapeColumns = [
+  'type',
+  'center_lat',
+  'center_lon',
+  'radius_meters',
+  'point_a_lat',
+  'point_a_lon',
+  'point_b_lat',
+  'point_b_lon',
+  'point_c_lat',
+  'point_c_lon',
+  'point_d_lat',
+  'point_d_lon',
+] as const;
+type ShapeColumn = (typeof shapeColumns)[number];
+
+const replaceGeofenceSql = `
+  INSERT INTO child_geofences (child_profile_id, ${shapeColumns.join(', ')})
+  VALUES ($childId, ${shapeColumns.map((column) => `$${column}`).join(', ')})
+  ON CONFLICT (child_profile_id) DO UPDATE SET
+    ${shapeColumns.map((column) => `${column} = excluded.${column}`).join(', ')}
+  WHERE (${shapeColumns.join(', ')})
+    IS NOT (${shapeColumns.map((column) => `excluded.${column}`).join(', ')})
+`;
+
 function toGeofence(row: GeofenceRow): Geofence {
   if (row.type === 'CIRCLE') {
     return {
@@ -63,6 +88,27 @@ function toGeofence(row: GeofenceRow): Geofence {
       { lat: row.point_c_lat, lon: row.point_c_lon },
       { lat: row.point_d_lat, lon: row.point_d_lon },
     ],
+  };
+}
+
+function geofenceBindings(
+  geofence: Geofence,
+): Record<ShapeColumn, Geofence['type'] | number | null> {
+  const circle = geofence.type === 'CIRCLE' ? geofence : undefined;
+  const [a, b, c, d] = geofence.type === 'POLYGON' ? geofence.points : [];
+  return {
+    type: geofence.type,
+    center_lat: circle?.center.lat ?? null,
+    center_lon: circle?.center.lon ?? null,
+    radius_meters: circle?.radiusMeters ?? null,
+    point_a_lat: a?.lat ?? null,
+    point_a_lon: a?.lon ?? null,
+    point_b_lat: b?.lat ?? null,
+    point_b_lon: b?.lon ?? null,
+    point_c_lat: c?.lat ?? null,
+    point_c_lon: c?.lon ?? null,
+    point_d_lat: d?.lat ?? null,
+    point_d_lon: d?.lon ?? null,
   };
 }
 
@@ -121,44 +167,9 @@ export class ChildGeofences {
   save(owner: OwnedChild, geofence: Geofence) {
     return this.database.transaction(() => {
       const current = this.get(owner);
-      const circle = geofence.type === 'CIRCLE' ? geofence : undefined;
-      const [a, b, c, d] = geofence.type === 'POLYGON' ? geofence.points : [];
       const update = this.database.connection
-        .prepare(
-          `INSERT INTO child_geofences (
-             child_profile_id, type, center_lat, center_lon, radius_meters,
-             point_a_lat, point_a_lon, point_b_lat, point_b_lon,
-             point_c_lat, point_c_lon, point_d_lat, point_d_lon
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (child_profile_id) DO UPDATE SET
-             type = excluded.type, center_lat = excluded.center_lat,
-             center_lon = excluded.center_lon, radius_meters = excluded.radius_meters,
-             point_a_lat = excluded.point_a_lat, point_a_lon = excluded.point_a_lon,
-             point_b_lat = excluded.point_b_lat, point_b_lon = excluded.point_b_lon,
-             point_c_lat = excluded.point_c_lat, point_c_lon = excluded.point_c_lon,
-             point_d_lat = excluded.point_d_lat, point_d_lon = excluded.point_d_lon
-           WHERE (type, center_lat, center_lon, radius_meters,
-                  point_a_lat, point_a_lon, point_b_lat, point_b_lon,
-                  point_c_lat, point_c_lon, point_d_lat, point_d_lon)
-             IS NOT (excluded.type, excluded.center_lat, excluded.center_lon, excluded.radius_meters,
-                     excluded.point_a_lat, excluded.point_a_lon, excluded.point_b_lat, excluded.point_b_lon,
-                     excluded.point_c_lat, excluded.point_c_lon, excluded.point_d_lat, excluded.point_d_lon)`,
-        )
-        .run(
-          owner.childId,
-          geofence.type,
-          circle?.center.lat ?? null,
-          circle?.center.lon ?? null,
-          circle?.radiusMeters ?? null,
-          a?.lat ?? null,
-          a?.lon ?? null,
-          b?.lat ?? null,
-          b?.lon ?? null,
-          c?.lat ?? null,
-          c?.lon ?? null,
-          d?.lat ?? null,
-          d?.lon ?? null,
-        );
+        .prepare(replaceGeofenceSql)
+        .run({ childId: owner.childId, ...geofenceBindings(geofence) });
       if (update.changes === 0) {
         return current;
       }
