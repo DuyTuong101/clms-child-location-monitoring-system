@@ -72,3 +72,14 @@ The local backend on Node.js 22.23.2 passed lint, typecheck, 1 unit test, 78 HTT
 | Pending | Integrated verification | Run Backend CI on the merged SCRUM-11 revision. Rehearse both shapes in the website after SCRUM-12. |
 
 The red runs exposed the v6 schema version, rejected polygon saves, admitted crossings, missing polygon classification, and reevaluation of equivalent boundaries. The transaction case went red when the save transaction was deliberately removed for the test. It passed after restoration.
+
+## SCRUM-12 GPS expiry and recovery
+
+The local backend on Node.js 22.23.2 passed lint, typecheck, 1 unit test, 81 HTTP E2E tests, and build. The new HTTP cases initially failed because the geofence API kept returning `OUTSIDE` after expiry and the location API lacked `LAST_KNOWN`. They passed with the implementation.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Expire on Cloud update time | Circle and four-point geofences returned `OUTSIDE` at 5,000 ms and `UNKNOWN` at 5,001 ms without another delivery. Monitoring stayed enabled and the active alert was hidden. Identical saves, repeated enable requests, and reads after restart returned the expired snapshot. |
+| Pass | Retain the last known location | The owner received `FRESH`, `LAST_KNOWN`, or `UNAVAILABLE` as applicable, including with monitoring disabled. After expiry, the coordinates and Cloud update time stayed unchanged. Replays and invalid reports left the previous point and expired snapshot in place. Anonymous and cross-parent access returned `401` and `404`, respectively. |
+| Pass | Recover and continue the outside episode | Fresh `OUTSIDE` restored the original alert ID, location, and opening time for both shapes. `INSIDE` closed the episode and a later exit opened a new alert. Existing saved configurations remained usable through upgrade and restart. |
+| Pending | Integrated verification | Run Backend CI on the merged revision and rehearse the website with a demo phone. |

@@ -40,12 +40,12 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 - Each child profile stores at most one geofence. Editing can keep the shape or replace it. Require a positive radius for circles and a positive area with a non-self-intersecting boundary for four-point shapes. Count boundary points as `INSIDE` for either shape.
 - Use the [SCRUM-10 specification](scrum-10-circular-geofence.md) for the circle and shared monitoring rules. Use the [SCRUM-11 specification](scrum-11-four-point-geofence.md) for four-point geometry and shape replacement.
 - Turning monitoring on checks usable data immediately, alerts if the child is outside, and returns `UNKNOWN` when no usable location is available. Turning it off stops checks and new out-of-area alerts.
-- While monitoring is active, a valid report stays fresh through five seconds after `Gps.updated_at`. Beyond that, switch to `UNKNOWN` even without new deliveries. Label any retained map marker as the last known location with its Cloud update time. Check the next newer, fresh report against the current geofence.
+- Use the [SCRUM-12 specification](scrum-12-gps-expiry.md) for GPS expiry, the last known location, and recovery.
 
 ### Alerts on the website
 
 - Create one alert per confirmed `OUTSIDE` episode with the child, position, and update time. Keep the banner visible while valid reports confirm `OUTSIDE`. A valid `INSIDE` report ends the episode and clears the banner. A subsequent exit creates a new alert.
-- If the report expires during an episode, show `UNKNOWN` and allow the last recorded outside position and time to remain visible. Evaluate the SR1 loss warning's response time and persistence separately from the out-of-area alert.
+- Follow the [SCRUM-12 episode recovery rules](scrum-12-gps-expiry.md#implementation-decisions) when GPS expires. Evaluate the SR1 loss warning's response time and persistence separately from the out-of-area alert.
 
 ## Testing Decisions
 
@@ -71,7 +71,7 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 
 ### Frontend integration after SCRUM-12
 
-- Agree on the frontend revision to integrate. Replace demo data for sign-in, child profiles, pairing codes, GPS, geofences, monitoring, and exit alerts with the corresponding backend endpoints. Use the [parent API handoff](../api/demo-1-parent-api.md) for same-origin sessions and payloads. Map `location.lat`, `location.lon`, and `location.updatedAt` to the map view model and render `location: null` before the first accepted fix.
+- Agree on the frontend revision to integrate. Replace demo data for sign-in, child profiles, pairing codes, GPS, geofences, monitoring, and exit alerts with the corresponding backend endpoints. Use the [parent API handoff](../api/demo-1-parent-api.md) for same-origin sessions, payloads, and map marker labels.
 - Rehearse the integrated website on localhost with two fictitious parents and a real test phone. Cover the setup and monitoring flows in [Testing Decisions](#testing-decisions), GPS expiry and recovery, and the other parent's denied access. Record the tested revisions and observed results in the [backend acceptance checklist](../acceptance/clms-demo-1.md).
 - Review the demo UI actions that require separate scope decisions. These include browsing unpaired devices, a parent display name, alert history and read/unread controls, and monitoring interruption notifications. Use [Open Decisions and Verification](#open-decisions-and-verification) for device replacement, unpairing, MFA, and GPS loss warnings.
 
@@ -80,7 +80,6 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 | Open item | What to determine |
 | --- | --- |
 | Replacing or unpairing a device | Deferred to follow-up work. Decide how the parent confirms the change, how CLMS stops trusting the previous device, and when it invalidates the stored position. |
-| `UNKNOWN` during an out-of-area episode | Decide what happens if the next valid report still places the child outside. |
 | GPS quality near the boundary | Decide how to use accuracy or unreliable-location indicators when Cloud metadata is available. |
 | Response time after GPS loss | Decide whether the proposed one-second deadline for `UNKNOWN` and a warning applies to demo expiry or activation without a usable location. Define how to verify warning persistence and delivery. |
 | Multi-factor authentication (SEC1) | Scope decision pending. Confirm enrollment and enforcement. |
