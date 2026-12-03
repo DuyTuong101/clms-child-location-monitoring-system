@@ -1,4 +1,4 @@
-# CLMS Demo 1 backend acceptance checklist
+# CLMS Demo 1 acceptance checklist
 
 ## SCRUM-7 parent access
 
@@ -13,7 +13,7 @@ Verified on Node.js 22.23.2 with two fictitious parents, two seeded profiles, an
 | Pass | Credential handling | Responses and logs omitted passwords, hashes, and raw tokens. Malformed JSON returned a generic `400` even on an unmatched path. Overlong normalized passwords returned `400`, and equivalent Unicode forms could sign in. Identical test passwords had distinct scrypt salts. SQLite stored the session digest. |
 | Pass | Compiled API and demo seed | The compiled API and CLI passed a smoke test in production mode. Reseeding kept IDs and edited names. Reversing the owners was rejected. A missing parent or duplicate seed email left no partial seed. |
 | Pass | Local cookie round trip | A curl cookie jar over `http://localhost` supported sign-in, a protected read, and sign-out. Replaying the old cookie returned `401`. |
-| Pending | Local website rehearsal | Repeat the A/B access and sign-out checks in the browser after frontend integration. |
+| Pass | Local website rehearsal | See the [SCRUM-13 browser results](#scrum-13-parent-website-access). |
 
 For remaining SEC1 scope and evidence, see [Requirement Traceability](../specs/clms-demo-1.md#requirement-traceability).
 
@@ -83,3 +83,16 @@ The local backend on Node.js 22.23.2 passed lint, typecheck, 1 unit test, 81 HTT
 | Pass | Retain the last known location | The owner received `FRESH`, `LAST_KNOWN`, or `UNAVAILABLE` as applicable, including with monitoring disabled. After expiry, the coordinates and Cloud update time stayed unchanged. Replays and invalid reports left the previous point and expired snapshot in place. Anonymous and cross-parent access returned `401` and `404`, respectively. |
 | Pass | Recover and continue the outside episode | Fresh `OUTSIDE` restored the original alert ID, location, and opening time for both shapes. `INSIDE` closed the episode and a later exit opened a new alert. Existing saved configurations remained usable through upgrade and restart. |
 | Pending | Integrated verification | Run Backend CI on the merged revision and rehearse the website with a demo phone. |
+
+## SCRUM-13 parent website access
+
+Verified frontend revision `3802a677e8a2760bd76c03f49d9a040f77bb2825` with the compiled backend at `6ca513be8b5797fe287c0a800c771c70452d71a1`. Windows Chrome and isolated SQLite used two fictitious parents and the existing seed command. Frontend lint, typecheck and build, and five unit tests passed. Backend lint, typecheck, one unit test, 81 HTTP E2E tests, and build passed. [Frontend PR](https://github.com/giabao182/CLMS-FE/pull/10) · [Frontend PR CI](https://github.com/giabao182/CLMS-FE/actions/runs/47205729343)
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Browser account flow | The browser registered both parents, displayed the normalized email, handled a duplicate email and incorrect credentials, and used the backend Secure, HttpOnly, SameSite=Lax cookie on localhost. A newly signed-in parent saw the empty list before seeding. |
+| Pass | Child profile editing | Parent A opened the seeded profile, received feedback for invalid names, kept the draft after a simulated connection failure, and saw the saved name after reload. The overview and detail fit a 390 px viewport with a valid 100-character name. |
+| Pass | Session and owner isolation | Sign-out and browser Back returned to sign-in. Parent B saw only their profile, and opening or attempting to rename A's profile returned the unavailable state or `404`. Signing back in as A showed the saved name. Simulated history-cache lifecycle events verified that protected content was hidden before caching and an expired session required sign-in on restoration. |
+| Pass | Connected route scope | Direct navigation to MFA, tracking, devices, geofences, and alerts displayed the not-found screen. |
+
+See the [SCRUM-13 spec](../specs/scrum-13-parent-website-access.md) for route and scope decisions.
