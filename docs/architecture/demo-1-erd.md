@@ -59,9 +59,18 @@ erDiagram
     }
     child_geofences {
         text child_profile_id PK, FK
+        text type
         real center_lat
         real center_lon
         real radius_meters
+        real point_a_lat
+        real point_a_lon
+        real point_b_lat
+        real point_b_lon
+        real point_c_lat
+        real point_c_lon
+        real point_d_lat
+        real point_d_lon
         text result
     }
     child_open_geofence_alerts {
@@ -95,9 +104,14 @@ The startup migrator adds two `STRICT` tables and preserves v5 data. A profile o
 
 Parent writes check ownership, change configuration or monitoring, evaluate when required, and read the response snapshot in one `BEGIN IMMEDIATE` transaction. The API returns the snapshot after commit. The owner GET joins the circle and alert in one query. GPS ingestion evaluates the active circle only when its conditional position upsert advances the stored point, using the existing ingest transaction for the event ID, position, result, and open alert. The [SCRUM-10 specification](../specs/scrum-10-circular-geofence.md) defines when an episode opens, remains open, or closes.
 
+## Migration v7
+
+The startup migrator rebuilds both geofence tables within its existing transaction. It copies the v6 circle rows as `CIRCLE` with their saved results and preserves every open alert, including alerts held during `UNKNOWN`. The migration copies the opening ID, coordinates, and Cloud update timestamp and drops the old alert table before the old geofence table. Startup preserves the stored result.
+
+The geofence key still allows one row per child profile. The `CIRCLE` branch requires the center and radius. The `POLYGON` branch requires the four ordered coordinate pairs. Each branch keeps the other shape's columns null. The new alert table references the rebuilt geofence table and retains its delete cascade. A geofence save updates the existing row in place. The v6 transaction boundaries apply to both shapes. See the [polygon geometry rules](../specs/scrum-11-four-point-geofence.md#polygon-geometry) for validation and classification.
+
 ## Relationships for later tickets
 
 | Ticket | Relationship to design |
 | --- | --- |
-| [SCRUM-11](https://clms-ase.atlassian.net/browse/SCRUM-11) | Extend the single geofence on a child profile to support a four-point shape. |
 | [SCRUM-12](https://clms-ase.atlassian.net/browse/SCRUM-12) | Derive freshness from the newest accepted position. Retain that position and its timestamp for the last-known view while monitoring reports `UNKNOWN`. |

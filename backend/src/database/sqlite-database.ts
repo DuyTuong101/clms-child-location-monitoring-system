@@ -70,6 +70,46 @@ const migrations = [
     lon REAL NOT NULL CHECK (lon BETWEEN -180 AND 180),
     updated_at INTEGER NOT NULL
   ) STRICT;`,
+  `CREATE TABLE child_geofences_v7 (
+    child_profile_id TEXT PRIMARY KEY NOT NULL REFERENCES child_profiles (id) ON DELETE CASCADE,
+    type TEXT NOT NULL CHECK (type IN ('CIRCLE', 'POLYGON')),
+    center_lat REAL CHECK (center_lat BETWEEN -90 AND 90),
+    center_lon REAL CHECK (center_lon BETWEEN -180 AND 180),
+    radius_meters REAL CHECK (radius_meters > 0 AND radius_meters <= 1.7976931348623157e308),
+    point_a_lat REAL CHECK (point_a_lat > -90 AND point_a_lat < 90),
+    point_a_lon REAL CHECK (point_a_lon BETWEEN -180 AND 180),
+    point_b_lat REAL CHECK (point_b_lat > -90 AND point_b_lat < 90),
+    point_b_lon REAL CHECK (point_b_lon BETWEEN -180 AND 180),
+    point_c_lat REAL CHECK (point_c_lat > -90 AND point_c_lat < 90),
+    point_c_lon REAL CHECK (point_c_lon BETWEEN -180 AND 180),
+    point_d_lat REAL CHECK (point_d_lat > -90 AND point_d_lat < 90),
+    point_d_lon REAL CHECK (point_d_lon BETWEEN -180 AND 180),
+    result TEXT CHECK (result IN ('INSIDE', 'OUTSIDE', 'UNKNOWN')),
+    CHECK (
+      (type = 'CIRCLE' AND center_lat IS NOT NULL AND center_lon IS NOT NULL AND radius_meters IS NOT NULL
+       AND point_a_lat IS NULL AND point_a_lon IS NULL AND point_b_lat IS NULL AND point_b_lon IS NULL
+       AND point_c_lat IS NULL AND point_c_lon IS NULL AND point_d_lat IS NULL AND point_d_lon IS NULL)
+      OR
+      (type = 'POLYGON' AND center_lat IS NULL AND center_lon IS NULL AND radius_meters IS NULL
+       AND point_a_lat IS NOT NULL AND point_a_lon IS NOT NULL AND point_b_lat IS NOT NULL AND point_b_lon IS NOT NULL
+       AND point_c_lat IS NOT NULL AND point_c_lon IS NOT NULL AND point_d_lat IS NOT NULL AND point_d_lon IS NOT NULL)
+    )
+  ) STRICT;
+  CREATE TABLE child_open_geofence_alerts_v7 (
+    child_profile_id TEXT PRIMARY KEY NOT NULL REFERENCES child_geofences_v7 (child_profile_id) ON DELETE CASCADE,
+    id TEXT UNIQUE NOT NULL,
+    lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+    lon REAL NOT NULL CHECK (lon BETWEEN -180 AND 180),
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+  INSERT INTO child_geofences_v7 (child_profile_id, type, center_lat, center_lon, radius_meters, result)
+    SELECT child_profile_id, 'CIRCLE', center_lat, center_lon, radius_meters, result FROM child_geofences;
+  INSERT INTO child_open_geofence_alerts_v7 (child_profile_id, id, lat, lon, updated_at)
+    SELECT child_profile_id, id, lat, lon, updated_at FROM child_open_geofence_alerts;
+  DROP TABLE child_open_geofence_alerts;
+  DROP TABLE child_geofences;
+  ALTER TABLE child_geofences_v7 RENAME TO child_geofences;
+  ALTER TABLE child_open_geofence_alerts_v7 RENAME TO child_open_geofence_alerts;`,
 ];
 
 @Injectable()

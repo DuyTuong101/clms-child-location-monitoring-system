@@ -23,6 +23,15 @@ const circle = {
   center: { lat: 0, lon: 0 },
   radiusMeters: 1_000,
 };
+const polygon = {
+  type: 'POLYGON',
+  points: [
+    { lat: -0.01, lon: -0.01 },
+    { lat: -0.01, lon: 0.01 },
+    { lat: 0.01, lon: 0.01 },
+    { lat: 0.01, lon: -0.01 },
+  ],
+};
 const notFound = { statusCode: 404, message: 'Not Found' };
 const start = Date.parse('2026-01-01T00:00:00.000Z');
 const fixture = JSON.parse(
@@ -40,6 +49,13 @@ const webhookPath = `/webhooks/arduino/gps/${token}`;
 const inside = { lat: 0, lon: 0 };
 const outside = { lat: 0, lon: 0.02 };
 
+function polygonAt(...points: [lon: number, lat: number][]) {
+  return {
+    type: 'POLYGON',
+    points: points.map(([lon, lat]) => ({ lat, lon })),
+  };
+}
+
 function cloudTime(offset: number) {
   return new Date(start + offset).toISOString();
 }
@@ -56,7 +72,7 @@ function gpsReport(event_id: string, offset: number, point = outside) {
   };
 }
 
-describe('Circular geofence (e2e)', () => {
+describe('Geofence monitoring (e2e)', () => {
   let app: INestApplication<App>;
   let dbDirectory: string;
   let childA: string;
@@ -80,7 +96,7 @@ describe('Circular geofence (e2e)', () => {
     return client().get(`/children/${childA}/location`).set('Cookie', cookieA);
   }
 
-  function saveCircle(
+  function saveGeofence(
     body: object = circle,
     childId = childA,
     cookie = cookieA,
@@ -107,7 +123,7 @@ describe('Circular geofence (e2e)', () => {
 
   function monitored(
     result: 'INSIDE' | 'OUTSIDE' | 'UNKNOWN',
-    geofence = circle,
+    geofence: typeof circle | typeof polygon = circle,
   ) {
     return { ...emptyState(), geofence, monitoringEnabled: true, result };
   }
@@ -116,7 +132,7 @@ describe('Circular geofence (e2e)', () => {
     body: unknown,
     offset: number,
     point = outside,
-    geofence = circle,
+    geofence: typeof circle | typeof polygon = circle,
   ) {
     const { activeAlert } = body as { activeAlert: { id: string } | null };
     expect(activeAlert?.id).toEqual(expect.any(String));
@@ -201,7 +217,7 @@ describe('Circular geofence (e2e)', () => {
     await readGeofence()
       .expect('Cache-Control', 'no-store')
       .expect(200, emptyState());
-    await saveCircle()
+    await saveGeofence()
       .expect('Cache-Control', 'no-store')
       .expect(200, {
         ...emptyState(),
@@ -214,14 +230,407 @@ describe('Circular geofence (e2e)', () => {
       radiusMeters: 5.5,
     };
     const expected = { ...emptyState(), geofence: edited };
-    await saveCircle(edited).expect(200, expected);
+    await saveGeofence(edited).expect(200, expected);
     await readGeofence().expect(200, expected);
     await readGeofence(childB, cookieB).expect(200, emptyState(childB));
   });
 
+  it('saves and replaces an ordered four-point geofence before pairing', async () => {
+    const disabled = { ...emptyState(), geofence: polygon };
+    await saveGeofence(polygon)
+      .expect('Cache-Control', 'no-store')
+      .expect(200, disabled);
+    await readGeofence().expect(200, disabled);
+    await saveGeofence(circle).expect(200, {
+      ...emptyState(),
+      geofence: circle,
+    });
+    const reversed = { ...polygon, points: [...polygon.points].reverse() };
+    await saveGeofence(reversed).expect(200, {
+      ...emptyState(),
+      geofence: reversed,
+    });
+    await readGeofence().expect(200, { ...emptyState(), geofence: reversed });
+    await readGeofence(childB, cookieB).expect(200, emptyState(childB));
+    const count = app
+      .get(SqliteDatabase)
+      .connection.prepare(
+        'SELECT COUNT(*) AS count FROM child_geofences WHERE child_profile_id = ?',
+      )
+      .get(childA);
+    expect(count).toEqual({ count: 1 });
+  });
+
+  it('protects polygon settings from other parents and unusable sessions', async () => {
+    const disabled = { ...emptyState(), geofence: polygon };
+    await saveGeofence(polygon).expect(200, disabled);
+    const edited = { ...polygon, points: [...polygon.points].reverse() };
+
+    for (const childId of [childA, 'unknown-profile']) {
+      await readGeofence(childId, cookieB).expect(404, notFound);
+      await saveGeofence(edited, childId, cookieB).expect(404, notFound);
+      await setMonitoring(true, childId, cookieB).expect(404, notFound);
+      await readGeofence().expect(200, disabled);
+    }
+    await readGeofence(childA, '').expect(401);
+    await saveGeofence(edited, childA, '').expect(401);
+    await setMonitoring(true, childA, '').expect(401);
+    await readGeofence().expect(200, disabled);
+
+    await saveGeofence(edited)
+      .set('Origin', 'https://other.example.test')
+      .expect(403);
+    await setMonitoring(true)
+      .set('Origin', 'https://other.example.test')
+      .expect(403);
+    await readGeofence().expect(200, disabled);
+
+    const revoked = await signIn(parentA);
+    await client().post('/auth/logout').set('Cookie', revoked).expect(204);
+    await saveGeofence(edited, childA, revoked).expect(401);
+    await setMonitoring(true, childA, revoked).expect(401);
+    await readGeofence().expect(200, disabled);
+
+    vi.setSystemTime(start + 8 * 60 * 60 * 1_000);
+    await readGeofence().expect(401);
+    await saveGeofence(edited).expect(401);
+    await setMonitoring(true).expect(401);
+    cookieA = await signIn(parentA);
+    await readGeofence().expect(200, disabled);
+  });
+
+  it('rejects invalid four-point geometry and preserves the monitored shape and alert', async () => {
+    await pair();
+    await saveGeofence().expect(200);
+    await sendPosition('outside-before-invalid-edit', 0).expect(204);
+    const enabled = await setMonitoring(true).expect(200);
+    const saved = {
+      ...monitored('OUTSIDE'),
+      activeAlert: expectAlert(enabled.body, 0),
+    };
+    const invalid: [string, object][] = [
+      [
+        'crossing with nonzero signed area',
+        polygonAt([0, 0], [4, 4], [0, 4], [2, 0]),
+      ],
+      [
+        'touching and overlapping edges',
+        polygonAt([0, 0], [4, 0], [4, 4], [2, 0]),
+      ],
+      ['zero area', polygonAt([0, 0], [1, 0], [2, 0], [3, 0])],
+      ['repeated point', polygonAt([0, 0], [4, 0], [4, 4], [0, 0])],
+      [
+        'repeated antimeridian point',
+        polygonAt([180, 0], [-179, 0], [-179, 4], [-180, 0]),
+      ],
+      ['ambiguous edge', polygonAt([0, 0], [180, 0], [170, 4], [0, 4])],
+      ['full winding', polygonAt([0, 0], [100, 0], [-160, 4], [-60, 4])],
+      ['polar vertex', polygonAt([0, 90], [4, 0], [4, 4], [0, 4])],
+      ['out-of-range longitude', polygonAt([0, 0], [181, 0], [4, 4], [0, 4])],
+      ['missing point', { ...polygon, points: polygon.points.slice(1) }],
+      [
+        'explicit closing point',
+        { ...polygon, points: [...polygon.points, polygon.points[0]] },
+      ],
+      ['extra shape field', { ...polygon, radiusMeters: 100 }],
+      [
+        'extra coordinate field',
+        {
+          ...polygon,
+          points: polygon.points.map((point) => ({ ...point, alt: 10 })),
+        },
+      ],
+      [
+        'numeric string',
+        {
+          ...polygon,
+          points: polygon.points.map((point) => ({
+            ...point,
+            lat: String(point.lat),
+          })),
+        },
+      ],
+    ];
+    for (const [label, body] of invalid) {
+      const rejected = await saveGeofence(body);
+      expect(rejected.status, label).toBe(400);
+      expect(rejected.body).toEqual({
+        statusCode: 400,
+        message: 'Bad Request',
+      });
+      await readGeofence().expect(200, saved);
+    }
+    await client()
+      .put(geofencePath())
+      .set('Cookie', cookieA)
+      .type('json')
+      .send(JSON.stringify(polygon).replace('"lat":-0.01', '"lat":1e309'))
+      .expect(400);
+    await readGeofence().expect(200, saved);
+  });
+
+  it.each([
+    {
+      name: 'decimal diagonal, vertices, and both sides of an edge',
+      shape: polygonAt(
+        [106.6, 10.7],
+        [106.7, 10.8],
+        [106.7, 10.9],
+        [106.6, 10.9],
+      ),
+      cases: [
+        [106.65, 10.8, 'INSIDE'],
+        [106.65, 10.75, 'INSIDE'],
+        [106.7, 10.8, 'INSIDE'],
+        [106.65, 10.749999999999998, 'OUTSIDE'],
+        [106.65, 10.750000000000002, 'INSIDE'],
+      ],
+    },
+    {
+      name: 'concave boundary',
+      shape: polygonAt([0, 0], [6, 0], [2, 2], [0, 6]),
+      cases: [
+        [3, 1, 'INSIDE'],
+        [3, 3, 'OUTSIDE'],
+        [2, 2, 'INSIDE'],
+      ],
+    },
+    {
+      name: 'straight-through middle vertex',
+      shape: polygonAt([0, 0], [2, 0], [4, 0], [0, 4]),
+      cases: [
+        [1, 1, 'INSIDE'],
+        [2, 0, 'INSIDE'],
+        [-1, 0, 'OUTSIDE'],
+      ],
+    },
+    {
+      name: 'antimeridian boundary',
+      shape: polygonAt([179.9, 10], [-179.9, 10], [-179.9, 11], [179.9, 11]),
+      cases: [
+        [179.95, 10.5, 'INSIDE'],
+        [-179.95, 10.5, 'INSIDE'],
+        [180, 10, 'INSIDE'],
+        [-180, 10, 'INSIDE'],
+        [0, 10.5, 'OUTSIDE'],
+        [-179.89999999999998, 10.5, 'OUTSIDE'],
+      ],
+    },
+    {
+      name: 'unwrapped interval wider than half a turn',
+      shape: polygonAt([0, 0], [120, 1], [-120, 0], [120, -1]),
+      cases: [
+        [-170, 0, 'INSIDE'],
+        [-60, 0, 'OUTSIDE'],
+      ],
+    },
+    {
+      name: 'positive area at the smallest decimal scale',
+      shape: polygonAt([0, 0], [1e-323, 0], [1e-323, 1e-323], [0, 1e-323]),
+      cases: [
+        [5e-324, 5e-324, 'INSIDE'],
+        [1.5e-323, 5e-324, 'OUTSIDE'],
+      ],
+    },
+  ] as const)('classifies GPS against a $name', async ({ shape, cases }) => {
+    await pair();
+    await saveGeofence(shape).expect(200);
+    await setMonitoring(true).expect(200, monitored('UNKNOWN', shape));
+
+    for (const [index, [lon, lat, result]] of cases.entries()) {
+      await sendPosition(`classification-${index}`, index * 1_000, {
+        lat,
+        lon,
+      }).expect(204);
+      const state = await readGeofence().expect(200);
+      expect(state.body.result, `at ${lat}, ${lon}`).toBe(result);
+      expect(state.body.geofence).toEqual(shape);
+      if (result === 'INSIDE') expect(state.body.activeAlert).toBeNull();
+    }
+  });
+
+  it('reevaluates both directions of an active shape replacement using the latest position', async () => {
+    await pair();
+    await saveGeofence(circle).expect(200);
+    await sendPosition('active-replacement-outside', 0).expect(204);
+    const enabled = await setMonitoring(true).expect(200);
+    const alert = expectAlert(enabled.body, 0);
+    vi.setSystemTime(start + 5_000);
+    await saveGeofence(polygon).expect(200, {
+      ...monitored('OUTSIDE', polygon),
+      activeAlert: alert,
+    });
+    const expanded = polygonAt(
+      [-0.01, -0.01],
+      [0.03, -0.01],
+      [0.03, 0.01],
+      [-0.01, 0.01],
+    );
+    await saveGeofence(expanded).expect(200, monitored('INSIDE', expanded));
+    const replaced = await saveGeofence(circle).expect(200);
+    const next = expectAlert(replaced.body, 0);
+    expect(next.id).not.toBe(alert.id);
+    await readGeofence().expect(200, {
+      ...monitored('OUTSIDE'),
+      activeAlert: next,
+    });
+  });
+
+  it('keeps monitoring enabled during a shape replacement without a GPS position', async () => {
+    await saveGeofence(circle).expect(200);
+    await setMonitoring(true).expect(200, monitored('UNKNOWN'));
+    await saveGeofence(polygon).expect(200, monitored('UNKNOWN', polygon));
+    await saveGeofence(circle).expect(200, monitored('UNKNOWN'));
+  });
+
+  it.each(['OUTSIDE', 'INSIDE'] as const)(
+    'holds an outside episode when replacing with stale GPS and recovers on %s',
+    async (recovery) => {
+      await pair();
+      await saveGeofence(circle).expect(200);
+      await sendPosition('last-circle-position', 0).expect(204);
+      const enabled = await setMonitoring(true).expect(200);
+      const previous = expectAlert(enabled.body, 0);
+      vi.setSystemTime(start + 5_001);
+      await readGeofence().expect(200, {
+        ...monitored('OUTSIDE'),
+        activeAlert: previous,
+      });
+      await saveGeofence(polygon).expect(200, monitored('UNKNOWN', polygon));
+      await readGeofence().expect(200, monitored('UNKNOWN', polygon));
+
+      if (recovery === 'OUTSIDE') {
+        await sendPosition('replacement-still-outside', 6_000, {
+          lat: 0,
+          lon: 0.03,
+        }).expect(204);
+        await readGeofence().expect(200, {
+          ...monitored('OUTSIDE', polygon),
+          activeAlert: previous,
+        });
+      } else {
+        await sendPosition('replacement-inside', 6_000, inside).expect(204);
+        await readGeofence().expect(200, monitored('INSIDE', polygon));
+        await sendPosition('exit-after-recovery', 7_000).expect(204);
+        const later = await readGeofence().expect(200);
+        expect(expectAlert(later.body, 7_000, outside, polygon).id).not.toBe(
+          previous.id,
+        );
+      }
+    },
+  );
+
+  it('keeps the evaluation on equivalent polygon saves after GPS has aged', async () => {
+    const original = polygonAt([179, 0], [180, 0], [-179, 0], [179, 2]);
+    await pair();
+    await saveGeofence(original).expect(200);
+    await sendPosition('outside-before-equivalent-save', 0).expect(204);
+    const enabled = await setMonitoring(true).expect(200);
+    const alert = expectAlert(enabled.body, 0, outside, original);
+    vi.setSystemTime(start + 5_001);
+
+    for (const equivalent of [
+      original,
+      polygonAt([180, 0], [-179, 0], [179, 2], [179, 0]),
+      polygonAt([-179, 0], [180, 0], [179, 0], [179, 2]),
+      polygonAt([-179, 0], [-180, 0], [179, 0], [179, 2]),
+      polygonAt([179, 2], [-179, 0], [-179.5, 0], [179, 0]),
+    ]) {
+      const state = { ...monitored('OUTSIDE', equivalent), activeAlert: alert };
+      await saveGeofence(equivalent).expect(200, state);
+      await readGeofence().expect(200, state);
+    }
+  });
+
+  it('reevaluates when the same corners bound different unwrapped polygons', async () => {
+    const original = polygonAt([0, 0], [-120, 0], [120, 0], [-120, 1]);
+    const changed = polygonAt([0, 0], [120, 0], [0, 0.5], [-120, 1]);
+    await pair();
+    await saveGeofence(original).expect(200);
+    await sendPosition('before-different-unwrapped-boundary', 0, {
+      lon: -120,
+      lat: 0.5,
+    }).expect(204);
+    await setMonitoring(true).expect(200, monitored('INSIDE', original));
+    vi.setSystemTime(start + 5_001);
+    await saveGeofence(changed).expect(200, monitored('UNKNOWN', changed));
+  });
+
+  it('tracks separate polygon outside episodes through boundary reentry and disabling', async () => {
+    await pair();
+    await saveGeofence(polygon).expect(200);
+    await sendPosition('outside-before-polygon-enable', 0).expect(204);
+    const enabled = await setMonitoring(true).expect(200);
+    const first = expectAlert(enabled.body, 0, outside, polygon);
+
+    const laterOutside = { lat: 0, lon: 0.03 };
+    await sendPosition('still-outside-polygon', 1_000, laterOutside).expect(
+      204,
+    );
+    await readGeofence().expect(200, {
+      ...monitored('OUTSIDE', polygon),
+      activeAlert: first,
+    });
+    await readLocation().expect(200, {
+      childId: childA,
+      location: { ...laterOutside, updatedAt: cloudTime(1_000) },
+    });
+    await sendPosition('returns-at-polygon-edge', 2_000, {
+      lat: 0,
+      lon: 0.01,
+    }).expect(204);
+    await readGeofence().expect(200, monitored('INSIDE', polygon));
+
+    await sendPosition('exits-polygon-again', 3_000).expect(204);
+    const exited = await readGeofence().expect(200);
+    const second = expectAlert(exited.body, 3_000, outside, polygon);
+    expect(second.id).not.toBe(first.id);
+    const disabled = { ...emptyState(), geofence: polygon };
+    await setMonitoring(false).expect(200, disabled);
+    await sendPosition('outside-disabled-polygon', 4_000, laterOutside).expect(
+      204,
+    );
+    await readGeofence().expect(200, disabled);
+    const reenabled = await setMonitoring(true).expect(200);
+    const third = expectAlert(reenabled.body, 4_000, laterOutside, polygon);
+    expect(third.id).not.toBe(second.id);
+  });
+
+  it('rolls back an active polygon replacement if its alert cannot be written', async () => {
+    await pair();
+    await sendPosition(
+      'inside-before-failed-shape-replacement',
+      0,
+      inside,
+    ).expect(204);
+    await saveGeofence(circle).expect(200);
+    await setMonitoring(true).expect(200, monitored('INSIDE'));
+
+    const replacement = polygonAt([1, 1], [2, 1], [2, 2], [1, 2]);
+    const { connection } = app.get(SqliteDatabase);
+    connection.exec(`CREATE TEMP TRIGGER block_alert BEFORE INSERT ON child_open_geofence_alerts
+                     BEGIN SELECT RAISE(ABORT, 'test alert write failure'); END;`);
+    try {
+      await saveGeofence(replacement).expect(500, {
+        statusCode: 500,
+        message: 'Internal Server Error',
+      });
+      await readGeofence().expect(200, monitored('INSIDE'));
+    } finally {
+      connection.exec('DROP TRIGGER block_alert');
+    }
+
+    const saved = await saveGeofence(replacement).expect(200);
+    const alert = expectAlert(saved.body, 0, inside, replacement);
+    await readGeofence().expect(200, {
+      ...monitored('OUTSIDE', replacement),
+      activeAlert: alert,
+    });
+  });
+
   it('rejects invalid circles and keeps the saved area', async () => {
     const saved = { ...emptyState(), geofence: circle };
-    await saveCircle().expect(200, saved);
+    await saveGeofence().expect(200, saved);
     const invalid = [
       { ...circle, center: { lat: -91, lon: 0 } },
       { ...circle, center: { lat: 0, lon: 181 } },
@@ -233,7 +642,7 @@ describe('Circular geofence (e2e)', () => {
       { ...circle, enabled: true },
     ];
     for (const body of invalid) {
-      await saveCircle(body).expect(400, {
+      await saveGeofence(body).expect(400, {
         statusCode: 400,
         message: 'Bad Request',
       });
@@ -257,12 +666,12 @@ describe('Circular geofence (e2e)', () => {
   it('hides and protects a saved circle from other parents and unusable sessions', async () => {
     const saved = { ...emptyState(), geofence: circle };
     const edit = { ...circle, radiusMeters: 400 };
-    await saveCircle().expect(200, saved);
+    await saveGeofence().expect(200, saved);
 
     await readGeofence('unknown-profile', cookieB).expect(404, notFound);
     await readGeofence(childA, cookieB).expect(404, notFound);
-    await saveCircle(edit, 'unknown-profile', cookieB).expect(404, notFound);
-    await saveCircle(edit, childA, cookieB).expect(404, notFound);
+    await saveGeofence(edit, 'unknown-profile', cookieB).expect(404, notFound);
+    await saveGeofence(edit, childA, cookieB).expect(404, notFound);
     await readGeofence().expect(200, saved);
 
     await client().get(geofencePath()).expect(401);
@@ -270,15 +679,15 @@ describe('Circular geofence (e2e)', () => {
     const revoked = await signIn(parentA);
     await client().post('/auth/logout').set('Cookie', revoked).expect(204);
     await readGeofence(childA, revoked).expect(401);
-    await saveCircle(edit, childA, revoked).expect(401);
-    await saveCircle(edit)
+    await saveGeofence(edit, childA, revoked).expect(401);
+    await saveGeofence(edit)
       .set('Origin', 'https://other.example.test')
       .expect(403);
     await readGeofence().expect(200, saved);
 
     vi.setSystemTime(start + 8 * 60 * 60 * 1_000);
     await readGeofence().expect(401);
-    await saveCircle(edit).expect(401);
+    await saveGeofence(edit).expect(401);
     cookieA = await signIn(parentA);
     await readGeofence().expect(200, saved);
   });
@@ -290,7 +699,7 @@ describe('Circular geofence (e2e)', () => {
       message: 'Conflict',
     });
     await readGeofence().expect(200, emptyState());
-    await saveCircle().expect(200);
+    await saveGeofence().expect(200);
     await setMonitoring(true).expect(200, monitored('UNKNOWN'));
     await readGeofence().expect(200, monitored('UNKNOWN'));
     await setMonitoring(false).expect(200, {
@@ -307,7 +716,7 @@ describe('Circular geofence (e2e)', () => {
   it('alerts immediately at the inclusive GPS freshness boundary and starts a fresh episode after disabling', async () => {
     const disabled = { ...emptyState(), geofence: circle };
     await pair();
-    await saveCircle().expect(200, disabled);
+    await saveGeofence().expect(200, disabled);
     await sendPosition('outside-while-disabled', 0).expect(204);
     await readGeofence().expect(200, disabled);
 
@@ -338,7 +747,7 @@ describe('Circular geofence (e2e)', () => {
   it('classifies an interior point and a point on the circle boundary on activation', async () => {
     const equatorialCircle = { ...circle, radiusMeters: 111_195.0802335329 };
     await pair();
-    await saveCircle(equatorialCircle).expect(200);
+    await saveGeofence(equatorialCircle).expect(200);
     await sendPosition('inside-before-enable', 0, inside).expect(204);
     await setMonitoring(true).expect(
       200,
@@ -363,7 +772,7 @@ describe('Circular geofence (e2e)', () => {
       radiusMeters: 1e-9,
     };
     await pair();
-    await saveCircle(nearAntimeridian).expect(200);
+    await saveGeofence(nearAntimeridian).expect(200);
     await sendPosition('across-antimeridian', 0, point).expect(204);
     const enabled = await setMonitoring(true).expect(200);
     expectAlert(enabled.body, 0, point, nearAntimeridian);
@@ -372,7 +781,7 @@ describe('Circular geofence (e2e)', () => {
   it('protects monitoring writes with the owner session and strict JSON validation', async () => {
     const disabled = { ...emptyState(), geofence: circle };
     const route = `${geofencePath()}/monitoring`;
-    await saveCircle().expect(200, disabled);
+    await saveGeofence().expect(200, disabled);
     await client().put(route).send({ enabled: true }).expect(401);
     await setMonitoring(true, childA, cookieB).expect(404, notFound);
     await setMonitoring(true, 'unknown-profile', cookieB).expect(404, notFound);
@@ -394,7 +803,7 @@ describe('Circular geofence (e2e)', () => {
 
   it('keeps one alert through repeat outside reports and issues a new ID after reentry', async () => {
     await pair();
-    await saveCircle().expect(200);
+    await saveGeofence().expect(200);
     await setMonitoring(true).expect(200, monitored('UNKNOWN'));
 
     await sendPosition('first-exit', 1_000).expect(204, '');
@@ -421,50 +830,53 @@ describe('Circular geofence (e2e)', () => {
     expect(next.id).not.toBe(alert.id);
   });
 
-  it('preserves the alert when a report fails admission or does not advance GPS', async () => {
-    await pair();
-    await saveCircle().expect(200);
-    await setMonitoring(true).expect(200, monitored('UNKNOWN'));
-    await sendPosition('accepted-exit', 2_000).expect(204);
-    const first = await readGeofence().expect(200);
-    const state = {
-      ...monitored('OUTSIDE'),
-      activeAlert: expectAlert(first.body, 2_000),
-    };
+  it.each([circle, polygon])(
+    'preserves a $type alert when a report fails admission or does not advance GPS',
+    async (shape) => {
+      await pair();
+      await saveGeofence(shape).expect(200);
+      await setMonitoring(true).expect(200, monitored('UNKNOWN', shape));
+      await sendPosition('accepted-exit', 2_000).expect(204);
+      const first = await readGeofence().expect(200);
+      const state = {
+        ...monitored('OUTSIDE', shape),
+        activeAlert: expectAlert(first.body, 2_000, outside, shape),
+      };
 
-    vi.setSystemTime(start + 3_000);
-    const newerInside = gpsReport('newer-inside', 3_000, inside);
-    await client().post(`${webhookPath}wrong`).send(newerInside).expect(404);
-    await readGeofence().expect(200, state);
-    await client()
-      .post(webhookPath)
-      .send({ ...newerInside, thing_id: 'different-thing' })
-      .expect(403);
-    await readGeofence().expect(200, state);
-    await client()
-      .post(webhookPath)
-      .send(gpsReport('invalid-coordinates', 3_000, { lat: 92, lon: 0 }))
-      .expect(400);
-    await readGeofence().expect(200, state);
-
-    for (const report of [
-      gpsReport('accepted-exit', 3_000, inside),
-      gpsReport('equal-time-inside', 2_000, inside),
-      gpsReport('older-inside', 1_000, inside),
-    ]) {
-      await client().post(webhookPath).send(report).expect(204, '');
+      vi.setSystemTime(start + 3_000);
+      const newerInside = gpsReport('newer-inside', 3_000, inside);
+      await client().post(`${webhookPath}wrong`).send(newerInside).expect(404);
       await readGeofence().expect(200, state);
-    }
-    vi.setSystemTime(start + 9_000);
-    await client().post(webhookPath).send(newerInside).expect(400);
-    await readGeofence().expect(200, state);
-    await sendPosition('fresh-reentry', 9_000, inside).expect(204);
-    await readGeofence().expect(200, monitored('INSIDE'));
-  });
+      await client()
+        .post(webhookPath)
+        .send({ ...newerInside, thing_id: 'different-thing' })
+        .expect(403);
+      await readGeofence().expect(200, state);
+      await client()
+        .post(webhookPath)
+        .send(gpsReport('invalid-coordinates', 3_000, { lat: 92, lon: 0 }))
+        .expect(400);
+      await readGeofence().expect(200, state);
+
+      for (const report of [
+        gpsReport('accepted-exit', 3_000, inside),
+        gpsReport('equal-time-inside', 2_000, inside),
+        gpsReport('older-inside', 1_000, inside),
+      ]) {
+        await client().post(webhookPath).send(report).expect(204, '');
+        await readGeofence().expect(200, state);
+      }
+      vi.setSystemTime(start + 9_000);
+      await client().post(webhookPath).send(newerInside).expect(400);
+      await readGeofence().expect(200, state);
+      await sendPosition('fresh-reentry', 9_000, inside).expect(204);
+      await readGeofence().expect(200, monitored('INSIDE', shape));
+    },
+  );
 
   it('evaluates changed active geometry immediately and leaves an identical save alone', async () => {
     await pair();
-    await saveCircle().expect(200);
+    await saveGeofence().expect(200);
     await setMonitoring(true).expect(200, monitored('UNKNOWN'));
     await sendPosition('exit-before-edit', 0).expect(204);
     const first = await readGeofence().expect(200);
@@ -476,15 +888,15 @@ describe('Circular geofence (e2e)', () => {
       ...monitored('OUTSIDE', narrowed),
       activeAlert: alert,
     };
-    await saveCircle(narrowed).expect(200, narrowedState);
+    await saveGeofence(narrowed).expect(200, narrowedState);
     await readGeofence().expect(200, narrowedState);
     vi.setSystemTime(start + 5_001);
-    await saveCircle(narrowed).expect(200, narrowedState);
+    await saveGeofence(narrowed).expect(200, narrowedState);
 
     await sendPosition('still-outside-before-edit', 6_000).expect(204);
     const moved = { ...narrowed, center: outside };
-    await saveCircle(moved).expect(200, monitored('INSIDE', moved));
-    const movedBack = await saveCircle(narrowed).expect(200);
+    await saveGeofence(moved).expect(200, monitored('INSIDE', moved));
+    const movedBack = await saveGeofence(narrowed).expect(200);
     const next = expectAlert(movedBack.body, 6_000, outside, narrowed);
     expect(next.id).not.toBe(alert.id);
     await readGeofence().expect(200, {
@@ -501,7 +913,7 @@ describe('Circular geofence (e2e)', () => {
     async (_place, originalCenter, equivalentCenter) => {
       const original = { ...circle, center: originalCenter };
       await pair();
-      await saveCircle(original).expect(200);
+      await saveGeofence(original).expect(200);
       await sendPosition('outside-before-equivalent-edit', 0).expect(204);
       const enabled = await setMonitoring(true).expect(200);
       const alert = expectAlert(enabled.body, 0, outside, original);
@@ -509,7 +921,7 @@ describe('Circular geofence (e2e)', () => {
       vi.setSystemTime(start + 5_001);
       const equivalent = { ...circle, center: equivalentCenter };
       const state = { ...monitored('OUTSIDE', equivalent), activeAlert: alert };
-      await saveCircle(equivalent).expect(200, state);
+      await saveGeofence(equivalent).expect(200, state);
       await readGeofence().expect(200, state);
     },
   );
@@ -518,7 +930,7 @@ describe('Circular geofence (e2e)', () => {
     'hides the banner on an active edit with old GPS and handles a new %s report',
     async (recovery) => {
       await pair();
-      await saveCircle().expect(200);
+      await saveGeofence().expect(200);
       await setMonitoring(true).expect(200, monitored('UNKNOWN'));
       await sendPosition('exit-before-stale-edit', 0).expect(204);
       const first = await readGeofence().expect(200);
@@ -526,7 +938,7 @@ describe('Circular geofence (e2e)', () => {
 
       vi.setSystemTime(start + 5_001);
       const edited = { ...circle, radiusMeters: 500 };
-      await saveCircle(edited).expect(200, monitored('UNKNOWN', edited));
+      await saveGeofence(edited).expect(200, monitored('UNKNOWN', edited));
       await readGeofence().expect(200, monitored('UNKNOWN', edited));
 
       if (recovery === 'OUTSIDE') {
@@ -553,10 +965,10 @@ describe('Circular geofence (e2e)', () => {
   );
 
   it('keeps monitoring UNKNOWN when editing before the first accepted position', async () => {
-    await saveCircle().expect(200);
+    await saveGeofence().expect(200);
     await setMonitoring(true).expect(200, monitored('UNKNOWN'));
     const edited = { ...circle, radiusMeters: 500 };
-    await saveCircle(edited).expect(200, monitored('UNKNOWN', edited));
+    await saveGeofence(edited).expect(200, monitored('UNKNOWN', edited));
     await readGeofence().expect(200, monitored('UNKNOWN', edited));
   });
 
@@ -579,7 +991,7 @@ describe('Circular geofence (e2e)', () => {
       location: { ...outside, updatedAt: cloudTime(0) },
     });
     await readGeofence().expect(200, emptyState());
-    await saveCircle().expect(200, { ...emptyState(), geofence: circle });
+    await saveGeofence().expect(200, { ...emptyState(), geofence: circle });
     const enabled = await setMonitoring(true).expect(200);
     const alert = expectAlert(enabled.body, 0);
 
@@ -591,7 +1003,7 @@ describe('Circular geofence (e2e)', () => {
     });
     vi.setSystemTime(start + 5_001);
     const edited = { ...circle, radiusMeters: 500 };
-    await saveCircle(edited).expect(200, monitored('UNKNOWN', edited));
+    await saveGeofence(edited).expect(200, monitored('UNKNOWN', edited));
 
     await app.close();
     await startApp();
@@ -603,74 +1015,138 @@ describe('Circular geofence (e2e)', () => {
     });
   });
 
-  it('keeps the newest GPS and one opening alert when outside deliveries race', async () => {
-    await app.listen(0, '127.0.0.1');
-    await pair();
-    await saveCircle().expect(200);
-    await setMonitoring(true).expect(200, monitored('UNKNOWN'));
-    const newerPoint = { lat: 0, lon: 0.03 };
-    vi.setSystemTime(start + 2_000);
-    await Promise.all([
-      client()
-        .post(webhookPath)
-        .send(gpsReport('race-older', 1_000))
-        .expect(204, ''),
-      client()
-        .post(webhookPath)
-        .send(gpsReport('race-newer', 2_000, newerPoint))
-        .expect(204, ''),
-    ]);
+  it.each([null, 'INSIDE', 'OUTSIDE', 'UNKNOWN'] as const)(
+    'upgrades a v6 circle with result %s and preserves the saved snapshot',
+    async (result) => {
+      await pair();
+      await saveGeofence().expect(200);
+      const position = result === 'INSIDE' ? inside : outside;
+      await sendPosition('before-upgrade', 0, position).expect(204);
+      let heldAlert: ReturnType<typeof expectAlert> | null = null;
+      if (result !== null) {
+        const enabled = await setMonitoring(true).expect(200);
+        if (result === 'UNKNOWN') {
+          heldAlert = expectAlert(enabled.body, 0);
+          vi.setSystemTime(start + 5_001);
+          await saveGeofence({ ...circle, radiusMeters: 600 }).expect(200);
+        }
+      }
+      const before = await readGeofence().expect(200);
+      expect(before.body.result).toBe(result);
+      await app.close();
 
-    await readLocation().expect(200, {
-      childId: childA,
-      location: { ...newerPoint, updatedAt: cloudTime(2_000) },
-    });
-    const state = await readGeofence().expect(200);
-    const { activeAlert } = state.body as {
-      activeAlert: { location: { updatedAt: string } };
-    };
-    expect([cloudTime(1_000), cloudTime(2_000)]).toContain(
-      activeAlert.location.updatedAt,
-    );
-    const alert =
-      activeAlert.location.updatedAt === cloudTime(1_000)
-        ? expectAlert(state.body, 1_000)
-        : expectAlert(state.body, 2_000, newerPoint);
-    await sendPosition('race-follow-up', 3_000).expect(204);
-    await readGeofence().expect(200, {
-      ...monitored('OUTSIDE'),
-      activeAlert: alert,
-    });
-  });
+      const database = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
+      try {
+        database.exec(
+          readFileSync(
+            join(import.meta.dirname, 'fixtures', 'geofence-v6.sql'),
+            'utf8',
+          ),
+        );
+      } finally {
+        database.close();
+      }
 
-  it('rolls back the position and event reservation when the alert write fails', async () => {
-    await pair();
-    await sendPosition('starting-inside', 0, inside).expect(204);
-    await saveCircle().expect(200);
-    await setMonitoring(true).expect(200, monitored('INSIDE'));
-    const { connection } = app.get(SqliteDatabase);
-    connection.exec(`CREATE TEMP TRIGGER block_alert BEFORE INSERT ON child_open_geofence_alerts
-                     BEGIN SELECT RAISE(ABORT, 'test alert write failure'); END;`);
-    try {
-      await sendPosition('exit-to-retry', 1_000).expect(500, {
-        statusCode: 500,
-        message: 'Internal Server Error',
-      });
+      vi.setSystemTime(start + 6_000);
+      await startApp();
       await readLocation().expect(200, {
         childId: childA,
-        location: { ...inside, updatedAt: cloudTime(0) },
+        location: { ...position, updatedAt: cloudTime(0) },
       });
-      await readGeofence().expect(200, monitored('INSIDE'));
-    } finally {
-      connection.exec('DROP TRIGGER block_alert');
-    }
+      await readGeofence().expect(200, before.body);
+      const upgraded = app
+        .get(SqliteDatabase)
+        .connection.prepare('PRAGMA user_version')
+        .get();
+      expect(upgraded).toEqual({ user_version: 7 });
+      await app.close();
+      await startApp();
+      await readGeofence().expect(200, before.body);
 
-    await sendPosition('exit-to-retry', 1_000).expect(204, '');
-    await readLocation().expect(200, {
-      childId: childA,
-      location: { ...outside, updatedAt: cloudTime(1_000) },
-    });
-    const recovered = await readGeofence().expect(200);
-    expectAlert(recovered.body, 1_000);
-  });
+      if (heldAlert) {
+        await sendPosition('outside-after-upgrade', 7_000).expect(204);
+        await readGeofence().expect(200, {
+          ...monitored('OUTSIDE', { ...circle, radiusMeters: 600 }),
+          activeAlert: heldAlert,
+        });
+      }
+    },
+  );
+
+  it.each([circle, polygon])(
+    'keeps the newest GPS and one $type alert when outside deliveries race',
+    async (shape) => {
+      await app.listen(0, '127.0.0.1');
+      await pair();
+      await saveGeofence(shape).expect(200);
+      await setMonitoring(true).expect(200, monitored('UNKNOWN', shape));
+      const newerPoint = { lat: 0, lon: 0.03 };
+      vi.setSystemTime(start + 2_000);
+      await Promise.all([
+        client()
+          .post(webhookPath)
+          .send(gpsReport('race-older', 1_000))
+          .expect(204, ''),
+        client()
+          .post(webhookPath)
+          .send(gpsReport('race-newer', 2_000, newerPoint))
+          .expect(204, ''),
+      ]);
+
+      await readLocation().expect(200, {
+        childId: childA,
+        location: { ...newerPoint, updatedAt: cloudTime(2_000) },
+      });
+      const state = await readGeofence().expect(200);
+      const { activeAlert } = state.body as {
+        activeAlert: { location: { updatedAt: string } };
+      };
+      expect([cloudTime(1_000), cloudTime(2_000)]).toContain(
+        activeAlert.location.updatedAt,
+      );
+      const alert =
+        activeAlert.location.updatedAt === cloudTime(1_000)
+          ? expectAlert(state.body, 1_000, outside, shape)
+          : expectAlert(state.body, 2_000, newerPoint, shape);
+      await sendPosition('race-follow-up', 3_000).expect(204);
+      await readGeofence().expect(200, {
+        ...monitored('OUTSIDE', shape),
+        activeAlert: alert,
+      });
+    },
+  );
+
+  it.each([circle, polygon])(
+    'rolls back the position and event reservation when the $type alert write fails',
+    async (shape) => {
+      await pair();
+      await sendPosition('starting-inside', 0, inside).expect(204);
+      await saveGeofence(shape).expect(200);
+      await setMonitoring(true).expect(200, monitored('INSIDE', shape));
+      const { connection } = app.get(SqliteDatabase);
+      connection.exec(`CREATE TEMP TRIGGER block_alert BEFORE INSERT ON child_open_geofence_alerts
+                     BEGIN SELECT RAISE(ABORT, 'test alert write failure'); END;`);
+      try {
+        await sendPosition('exit-to-retry', 1_000).expect(500, {
+          statusCode: 500,
+          message: 'Internal Server Error',
+        });
+        await readLocation().expect(200, {
+          childId: childA,
+          location: { ...inside, updatedAt: cloudTime(0) },
+        });
+        await readGeofence().expect(200, monitored('INSIDE', shape));
+      } finally {
+        connection.exec('DROP TRIGGER block_alert');
+      }
+
+      await sendPosition('exit-to-retry', 1_000).expect(204, '');
+      await readLocation().expect(200, {
+        childId: childA,
+        location: { ...outside, updatedAt: cloudTime(1_000) },
+      });
+      const recovered = await readGeofence().expect(200);
+      expectAlert(recovered.body, 1_000, outside, shape);
+    },
+  );
 });

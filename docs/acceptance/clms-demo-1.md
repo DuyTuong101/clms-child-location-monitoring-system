@@ -57,3 +57,18 @@ The local backend passed lint, typecheck, 1 unit test, 54 HTTP E2E tests, and bu
 | Pass | Edit during monitoring | A changed circle took effect in the save response. Identical geometry preserved the result, including equivalent coordinate encodings at the antimeridian or a pole. A stale point on edit yielded `UNKNOWN`. A new outside point restored the same alert ID, and a new inside point closed the held episode. |
 | Pass | Migrate, restart, and retry | A SQLite file with the v5 schema and existing demo data upgraded on restart. The owner could reuse the session and paired GPS. The open alert survived restarts, including while hidden. Two concurrent outside deliveries preserved the newest point. A forced alert-write failure rolled back the position and event reservation, and retrying the same report worked. |
 | Pending | Integrated verification | Run Backend CI on the merged SCRUM-10 revision. Rehearse the banner in the website after SCRUM-12. |
+
+## SCRUM-11 four-point geofence monitoring
+
+The local backend on Node.js 22.23.2 passed lint, typecheck, 1 unit test, 78 HTTP E2E tests, and build. The [geofence HTTP suite](../../backend/test/circular-geofence.e2e-spec.ts) ran 43 cases with fictitious profiles, isolated SQLite databases, and controlled GPS.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Upgrade v6 | The startup test advanced from SQLite v6 to v7. Circle settings, accepted positions, sessions, and all four stored results survived restart. A held alert kept its ID and opening data when an accepted report restored `OUTSIDE`. The v5 upgrade test also passed. |
+| Pass | Save and protect both shapes | An owner saved a polygon before pairing, replaced it with a circle, then saved a polygon with a different point order. SQLite held one geofence row. Denied requests returned `401`, `403`, or the same `404` as an unknown profile. Owner reads preserved the saved configuration after denial. |
+| Pass | Validate and classify | Invalid bodies or boundaries returned `400` and preserved the saved area, result, and alert. Controlled GPS placed a child inside, outside, on an exact decimal diagonal, at a vertex, and just outside an edge. Tests also covered concavity, a straight-through vertex, the antimeridian, and a polygon with very small positive area. |
+| Pass | Replace an active area | A fresh position was evaluated before the save response. Shape changes retained, opened, or closed an alert according to the new evaluation. Missing or stale GPS produced `UNKNOWN`, with both recovery paths verified. Equivalent boundary saves preserved the prior result and alert. |
+| Pass | Preserve episodes and transactions | Repeat outside reports kept the opening alert. Reentry on an edge cleared it, and a later exit opened a new ID. Rejected and ignored reports preserved the state. Concurrent reports kept the newest position. Forced alert-write failures rolled back the accepted GPS and event reservation or the shape replacement, and retries succeeded. |
+| Pending | Integrated verification | Run Backend CI on the merged SCRUM-11 revision. Rehearse both shapes in the website after SCRUM-12. |
+
+The red runs exposed the v6 schema version, rejected polygon saves, admitted crossings, missing polygon classification, and reevaluation of equivalent boundaries. The transaction case went red when the save transaction was deliberately removed for the test. It passed after restoration.

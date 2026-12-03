@@ -4,8 +4,10 @@ import { z } from 'zod';
 import { CHILDREN_ROUTE } from '../configure-http.js';
 import { DatabaseModule } from '../database/sqlite-database.js';
 import { ChildGeofences } from './child-geofences.js';
-import { type Circle, circleBody } from './circle.js';
+import { circleBody } from './circle.js';
+import { polygonBody } from './polygon.js';
 
+const geofenceBody = z.discriminatedUnion('type', [circleBody, polygonBody]);
 const monitoringBody = z.strictObject({ enabled: z.boolean() });
 
 @Controller(`${CHILDREN_ROUTE}/:id/geofence`)
@@ -21,9 +23,9 @@ class ChildGeofenceController {
   save(
     @CurrentUser('id') parentId: string,
     @Param('id') childId: string,
-    @Body({ schema: circleBody }) circle: Circle,
+    @Body({ schema: geofenceBody }) geofence: z.infer<typeof geofenceBody>,
   ) {
-    return this.geofences.save({ parentId, childId }, circle);
+    return this.geofences.save({ parentId, childId }, geofence);
   }
 
   @Put('monitoring')

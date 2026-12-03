@@ -10,14 +10,34 @@ import {
   isUsableGpsTime,
   reportedPosition,
 } from '../location/gps-position.js';
-import { type Circle, contains, sameCircle } from './circle.js';
+import {
+  type Circle,
+  contains as containsCircle,
+  sameCircle,
+} from './circle.js';
+import { containsPolygon, type Polygon, samePolygon } from './polygon.js';
 
 type OwnedChild = { parentId: string; childId: string };
 type GeofenceResult = 'INSIDE' | 'OUTSIDE' | 'UNKNOWN';
-type CircleRow = { lat: number; lon: number; radiusMeters: number };
+type Geofence = Circle | Polygon;
 type GeofenceRow =
-  | (CircleRow & { result: GeofenceResult | null })
-  | { lat: null; lon: null; radiusMeters: null; result: null };
+  | {
+      type: 'CIRCLE';
+      center_lat: number;
+      center_lon: number;
+      radius_meters: number;
+    }
+  | {
+      type: 'POLYGON';
+      point_a_lat: number;
+      point_a_lon: number;
+      point_b_lat: number;
+      point_b_lon: number;
+      point_c_lat: number;
+      point_c_lon: number;
+      point_d_lat: number;
+      point_d_lon: number;
+    };
 type AlertRow =
   | {
       alertId: string;
@@ -27,8 +47,30 @@ type AlertRow =
     }
   | { alertId: null; alertLat: null; alertLon: null; alertUpdatedAt: null };
 
-function toCircle({ lat, lon, radiusMeters }: CircleRow): Circle {
-  return { type: 'CIRCLE', center: { lat, lon }, radiusMeters };
+function toGeofence(row: GeofenceRow): Geofence {
+  if (row.type === 'CIRCLE') {
+    return {
+      type: 'CIRCLE',
+      center: { lat: row.center_lat, lon: row.center_lon },
+      radiusMeters: row.radius_meters,
+    };
+  }
+  return {
+    type: 'POLYGON',
+    points: [
+      { lat: row.point_a_lat, lon: row.point_a_lon },
+      { lat: row.point_b_lat, lon: row.point_b_lon },
+      { lat: row.point_c_lat, lon: row.point_c_lon },
+      { lat: row.point_d_lat, lon: row.point_d_lon },
+    ],
+  };
+}
+
+function sameGeometry(left: Geofence, right: Geofence): boolean {
+  if (left.type === 'CIRCLE') {
+    return right.type === 'CIRCLE' && sameCircle(left, right);
+  }
+  return right.type === 'POLYGON' && samePolygon(left, right);
 }
 
 @Injectable()
@@ -38,8 +80,7 @@ export class ChildGeofences {
   get(owner: OwnedChild) {
     const row = this.database.connection
       .prepare(
-        `SELECT geofence.center_lat AS lat, geofence.center_lon AS lon,
-                geofence.radius_meters AS radiusMeters, geofence.result,
+        `SELECT geofence.*,
                 alert.id AS alertId, alert.lat AS alertLat, alert.lon AS alertLon,
                 alert.updated_at AS alertUpdatedAt
          FROM child_profiles AS profile
@@ -47,12 +88,15 @@ export class ChildGeofences {
          LEFT JOIN child_open_geofence_alerts AS alert ON alert.child_profile_id = geofence.child_profile_id
          WHERE profile.id = $childId AND profile.parent_id = $parentId`,
       )
-      .get(owner) as (GeofenceRow & AlertRow) | undefined;
+      .get(owner) as
+      | ((GeofenceRow | { type: null }) &
+          AlertRow & { result: GeofenceResult | null })
+      | undefined;
     if (!row) {
       throw new NotFoundException();
     }
 
-    const geofence = row.radiusMeters === null ? null : toCircle(row);
+    const geofence = row.type === null ? null : toGeofence(row);
     const activeAlert =
       row.result === 'OUTSIDE' && row.alertId !== null
         ? {
@@ -74,25 +118,46 @@ export class ChildGeofences {
     };
   }
 
-  save(owner: OwnedChild, circle: Circle) {
+  save(owner: OwnedChild, geofence: Geofence) {
     return this.database.transaction(() => {
       const current = this.get(owner);
+      const circle = geofence.type === 'CIRCLE' ? geofence : undefined;
+      const [a, b, c, d] = geofence.type === 'POLYGON' ? geofence.points : [];
       const update = this.database.connection
         .prepare(
-          `INSERT INTO child_geofences (child_profile_id, center_lat, center_lon, radius_meters)
-           VALUES (?, ?, ?, ?)
+          `INSERT INTO child_geofences (
+             child_profile_id, type, center_lat, center_lon, radius_meters,
+             point_a_lat, point_a_lon, point_b_lat, point_b_lon,
+             point_c_lat, point_c_lon, point_d_lat, point_d_lon
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (child_profile_id) DO UPDATE SET
-             center_lat = excluded.center_lat, center_lon = excluded.center_lon,
-             radius_meters = excluded.radius_meters
-           WHERE child_geofences.center_lat <> excluded.center_lat
-              OR child_geofences.center_lon <> excluded.center_lon
-              OR child_geofences.radius_meters <> excluded.radius_meters`,
+             type = excluded.type, center_lat = excluded.center_lat,
+             center_lon = excluded.center_lon, radius_meters = excluded.radius_meters,
+             point_a_lat = excluded.point_a_lat, point_a_lon = excluded.point_a_lon,
+             point_b_lat = excluded.point_b_lat, point_b_lon = excluded.point_b_lon,
+             point_c_lat = excluded.point_c_lat, point_c_lon = excluded.point_c_lon,
+             point_d_lat = excluded.point_d_lat, point_d_lon = excluded.point_d_lon
+           WHERE (type, center_lat, center_lon, radius_meters,
+                  point_a_lat, point_a_lon, point_b_lat, point_b_lon,
+                  point_c_lat, point_c_lon, point_d_lat, point_d_lon)
+             IS NOT (excluded.type, excluded.center_lat, excluded.center_lon, excluded.radius_meters,
+                     excluded.point_a_lat, excluded.point_a_lon, excluded.point_b_lat, excluded.point_b_lon,
+                     excluded.point_c_lat, excluded.point_c_lon, excluded.point_d_lat, excluded.point_d_lon)`,
         )
         .run(
           owner.childId,
-          circle.center.lat,
-          circle.center.lon,
-          circle.radiusMeters,
+          geofence.type,
+          circle?.center.lat ?? null,
+          circle?.center.lon ?? null,
+          circle?.radiusMeters ?? null,
+          a?.lat ?? null,
+          a?.lon ?? null,
+          b?.lat ?? null,
+          b?.lon ?? null,
+          c?.lat ?? null,
+          c?.lon ?? null,
+          d?.lat ?? null,
+          d?.lon ?? null,
         );
       if (update.changes === 0) {
         return current;
@@ -100,11 +165,11 @@ export class ChildGeofences {
       if (
         current.monitoringEnabled &&
         current.geofence &&
-        !sameCircle(current.geofence, circle)
+        !sameGeometry(current.geofence, geofence)
       ) {
         this.evaluate(
           owner.childId,
-          circle,
+          geofence,
           this.usablePosition(owner.childId),
         );
       }
@@ -145,12 +210,11 @@ export class ChildGeofences {
     }
     const row = connection
       .prepare(
-        `SELECT center_lat AS lat, center_lon AS lon, radius_meters AS radiusMeters
-         FROM child_geofences WHERE child_profile_id = ? AND result IS NOT NULL`,
+        `SELECT * FROM child_geofences WHERE child_profile_id = ? AND result IS NOT NULL`,
       )
-      .get(childId) as CircleRow | undefined;
+      .get(childId) as GeofenceRow | undefined;
     if (row) {
-      this.evaluate(childId, toCircle(row), position);
+      this.evaluate(childId, toGeofence(row), position);
     }
   }
 
@@ -167,14 +231,18 @@ export class ChildGeofences {
 
   private evaluate(
     childId: string,
-    circle: Circle,
+    geofence: Geofence,
     position: GpsPosition | undefined,
   ): void {
     if (!position) {
       this.setResult(childId, 'UNKNOWN');
       return;
     }
-    if (contains(circle, position)) {
+    const inside =
+      geofence.type === 'CIRCLE'
+        ? containsCircle(geofence, position)
+        : containsPolygon(geofence, position);
+    if (inside) {
       this.setResult(childId, 'INSIDE');
       this.closeAlert(childId);
       return;
