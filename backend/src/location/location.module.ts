@@ -27,8 +27,13 @@ import { gpsReport, type GpsReport } from './gps-report.js';
 
 type ChildLocation = {
   childId: string;
-  location: ReturnType<typeof reportedPosition> | null;
-};
+} & (
+  | { location: null; locationStatus: 'UNAVAILABLE' }
+  | {
+      location: ReturnType<typeof reportedPosition>;
+      locationStatus: 'FRESH' | 'LAST_KNOWN';
+    }
+);
 type OwnedChild = { parentId: string; childId: string };
 type LocationRow =
   | { lat: null; lon: null; updated_at: null }
@@ -108,16 +113,20 @@ class ChildLocations {
     if (!row) {
       throw new NotFoundException();
     }
+    const { lat, lon, updated_at: updatedAt } = row;
+    if (updatedAt === null) {
+      return {
+        childId: owner.childId,
+        location: null,
+        locationStatus: 'UNAVAILABLE',
+      };
+    }
     return {
       childId: owner.childId,
-      location:
-        row.updated_at === null
-          ? null
-          : reportedPosition({
-              lat: row.lat,
-              lon: row.lon,
-              updatedAt: row.updated_at,
-            }),
+      location: reportedPosition({ lat, lon, updatedAt }),
+      locationStatus: isUsableGpsTime(updatedAt, Date.now())
+        ? 'FRESH'
+        : 'LAST_KNOWN',
     };
   }
 }

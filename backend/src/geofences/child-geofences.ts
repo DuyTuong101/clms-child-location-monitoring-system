@@ -126,25 +126,36 @@ export class ChildGeofences {
   get(owner: OwnedChild) {
     const row = this.database.connection
       .prepare(
-        `SELECT geofence.*,
+        `SELECT geofence.*, position.updated_at AS positionUpdatedAt,
                 alert.id AS alertId, alert.lat AS alertLat, alert.lon AS alertLon,
                 alert.updated_at AS alertUpdatedAt
          FROM child_profiles AS profile
          LEFT JOIN child_geofences AS geofence ON geofence.child_profile_id = profile.id
+         LEFT JOIN child_latest_locations AS position ON position.child_profile_id = profile.id
          LEFT JOIN child_open_geofence_alerts AS alert ON alert.child_profile_id = geofence.child_profile_id
          WHERE profile.id = $childId AND profile.parent_id = $parentId`,
       )
       .get(owner) as
       | ((GeofenceRow | { type: null }) &
-          AlertRow & { result: GeofenceResult | null })
+          AlertRow & {
+            result: GeofenceResult | null;
+            positionUpdatedAt: number | null;
+          })
       | undefined;
     if (!row) {
       throw new NotFoundException();
     }
 
     const geofence = row.type === null ? null : toGeofence(row);
+    const monitoringEnabled = row.result !== null;
+    const result =
+      monitoringEnabled &&
+      (row.positionUpdatedAt === null ||
+        !isUsableGpsTime(row.positionUpdatedAt, Date.now()))
+        ? 'UNKNOWN'
+        : row.result;
     const activeAlert =
-      row.result === 'OUTSIDE' && row.alertId !== null
+      result === 'OUTSIDE' && row.alertId !== null
         ? {
             id: row.alertId,
             childId: owner.childId,
@@ -158,8 +169,8 @@ export class ChildGeofences {
     return {
       childId: owner.childId,
       geofence,
-      monitoringEnabled: row.result !== null,
-      result: row.result,
+      monitoringEnabled,
+      result,
       activeAlert,
     };
   }

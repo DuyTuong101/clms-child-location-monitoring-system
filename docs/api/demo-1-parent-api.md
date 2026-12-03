@@ -27,13 +27,19 @@ Send bodies as `application/json`. Replace the angle-bracketed placeholders with
 | `PATCH /children/<child-id>` | `{"displayName":"Child A Updated"}` | `200` with `{"id":"<child-id>","displayName":"Child A Updated"}` for an owned profile. |
 | `POST /children/<child-id>/pairing` | `{"code":"<pairing-code>"}` | `201` with `{"pairing":{"deviceId":"<device-id>","thingId":"<thing-id>","pairedAt":"2026-01-01T00:00:00.000Z"}}`. |
 | `GET /children/<child-id>/pairing` | Empty | `200` with the same pairing shape, or `{"pairing":null}` when the owned profile has no device. |
-| `GET /children/<child-id>/location` | Empty | `200` with `{"childId":"<child-id>","location":{"lat":12.345678,"lon":98.765432,"updatedAt":"2026-01-01T00:00:00.125Z"}}`, or `{"childId":"<child-id>","location":null}` before the first accepted report. |
+| `GET /children/<child-id>/location` | Empty | `200` with `{"childId":"<child-id>","location":{"lat":12.345678,"lon":98.765432,"updatedAt":"2026-01-01T00:00:00.125Z"},"locationStatus":"FRESH"}`. |
 
 Register with a valid email and a password of 12–128 UTF-16 code units. The API trims and lowercases email addresses and normalizes passwords with Unicode NFKC. The password hasher accepts up to 4,096 UTF-8 bytes after normalization. Send only `displayName` in a PATCH body. The trimmed name must contain 1–100 characters.
 
 The pairing POST accepts only the code field. It trims the code and uppercases it before validating its 12-character Base32 Crockford format. `pairedAt` is the UTC timestamp of the association.
 
-The location GET returns the latest accepted coordinates and the [Cloud variable update time](../integrations/arduino-gps-webhook.md#payload). The stored point remains readable after the freshness window ends. See the [monitoring rules](../specs/clms-demo-1.md#geofences-and-monitoring) for how later tickets use that timestamp.
+The location GET returns the latest accepted coordinates and the [Cloud variable update time](../integrations/arduino-gps-webhook.md#payload). `locationStatus` applies whether monitoring is enabled or disabled.
+
+| `locationStatus` | `location` |
+| --- | --- |
+| `FRESH` | Latest accepted point within the [webhook freshness window](../integrations/arduino-gps-webhook.md#report-ordering-and-responses). |
+| `LAST_KNOWN` | Same stored coordinates and `updatedAt` after expiry. Label the map marker “Last known location” and show `updatedAt`. |
+| `UNAVAILABLE` | `null` before the first accepted point. |
 
 ## Geofence monitoring
 
@@ -55,10 +61,10 @@ All three routes return `200` with the same snapshot for the owner of the child 
 | `childId` | ID of the owned child profile. |
 | `geofence` | The saved geofence in the same shape as the save body, or `null` before the first save. A polygon returns its four points in the submitted order. |
 | `monitoringEnabled` | Boolean. |
-| `result` | `INSIDE`, `OUTSIDE`, or `UNKNOWN` while monitoring is enabled, or `null` when disabled. |
+| `result` | `INSIDE`, `OUTSIDE`, or `UNKNOWN` while monitoring is enabled, or `null` when disabled. An enabled snapshot returns `UNKNOWN` when fresh GPS is unavailable, even when no new webhook arrives. |
 | `activeAlert` | For `OUTSIDE`, an object such as `{"id":"<alert-id>","childId":"<child-id>","location":{"lat":10.78,"lon":106.66,"updatedAt":"2026-01-01T00:00:00.125Z"}}`. For other results, `null`. |
 
-Send only the documented body fields. A successful save replaces the previous geofence for the profile. Enabling monitoring before saving a geofence returns `409`. Disabling without a geofence returns the empty snapshot. Use `activeAlert.id` to identify the current banner and `GET /children/<child-id>/location` to refresh the map. See the [SCRUM-11 geometry rules](../specs/scrum-11-four-point-geofence.md#polygon-geometry) for drawing and validation and the [SCRUM-10 specification](../specs/scrum-10-circular-geofence.md) for evaluation and alert rules.
+Send only the documented body fields. A successful save replaces the previous geofence for the profile. Enabling monitoring before saving a geofence returns `409`. Disabling without a geofence returns the empty snapshot. Use `activeAlert.id` to identify the current banner and `GET /children/<child-id>/location` to refresh the map. See [SCRUM-10](../specs/scrum-10-circular-geofence.md) for monitoring rules, [SCRUM-11](../specs/scrum-11-four-point-geofence.md#polygon-geometry) for drawing and validation, and [SCRUM-12](../specs/scrum-12-gps-expiry.md) for expiry and episode recovery.
 
 ## Browser session and errors
 

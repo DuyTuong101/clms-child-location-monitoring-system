@@ -454,10 +454,7 @@ describe('Geofence monitoring (e2e)', () => {
       const enabled = await setMonitoring(true).expect(200);
       const previous = expectAlert(enabled.body, 0);
       vi.setSystemTime(start + 5_001);
-      await readGeofence().expect(200, {
-        ...monitored('OUTSIDE'),
-        activeAlert: previous,
-      });
+      await readGeofence().expect(200, monitored('UNKNOWN'));
       await saveGeofence(polygon).expect(200, monitored('UNKNOWN', polygon));
       await readGeofence().expect(200, monitored('UNKNOWN', polygon));
 
@@ -482,13 +479,13 @@ describe('Geofence monitoring (e2e)', () => {
     },
   );
 
-  it('keeps the evaluation on equivalent polygon saves after GPS has aged', async () => {
+  it('reports UNKNOWN on equivalent polygon saves after GPS expires', async () => {
     const original = polygonAt([179, 0], [180, 0], [-179, 0], [179, 2]);
     await pair();
     await saveGeofence(original).expect(200);
     await sendPosition('outside-before-equivalent-save', 0).expect(204);
     const enabled = await setMonitoring(true).expect(200);
-    const alert = expectAlert(enabled.body, 0, outside, original);
+    expectAlert(enabled.body, 0, outside, original);
     vi.setSystemTime(start + 5_001);
 
     for (const equivalent of [
@@ -498,7 +495,7 @@ describe('Geofence monitoring (e2e)', () => {
       polygonAt([-179, 0], [-180, 0], [179, 0], [179, 2]),
       polygonAt([179, 2], [-179, 0], [-179.5, 0], [179, 0]),
     ]) {
-      const state = { ...monitored('OUTSIDE', equivalent), activeAlert: alert };
+      const state = monitored('UNKNOWN', equivalent);
       await saveGeofence(equivalent).expect(200, state);
       await readGeofence().expect(200, state);
     }
@@ -536,6 +533,7 @@ describe('Geofence monitoring (e2e)', () => {
     await readLocation().expect(200, {
       childId: childA,
       location: { ...laterOutside, updatedAt: cloudTime(1_000) },
+      locationStatus: 'FRESH',
     });
     await sendPosition('returns-at-polygon-edge', 2_000, {
       lat: 0,
@@ -709,10 +707,7 @@ describe('Geofence monitoring (e2e)', () => {
       .expect(200);
     const alert = expectAlert(enabled.body, 0);
     vi.setSystemTime(start + 5_001);
-    await setMonitoring(true).expect(200, {
-      ...monitored('OUTSIDE'),
-      activeAlert: alert,
-    });
+    await setMonitoring(true).expect(200, monitored('UNKNOWN'));
     await setMonitoring(false).expect(200, disabled);
     await setMonitoring(false).expect(200, disabled);
 
@@ -720,6 +715,7 @@ describe('Geofence monitoring (e2e)', () => {
     await readLocation().expect(200, {
       childId: childA,
       location: { ...outside, updatedAt: cloudTime(6_000) },
+      locationStatus: 'FRESH',
     });
     await readGeofence().expect(200, disabled);
     const reenabled = await setMonitoring(true).expect(200);
@@ -803,6 +799,7 @@ describe('Geofence monitoring (e2e)', () => {
     await readLocation().expect(200, {
       childId: childA,
       location: { ...nextOutside, updatedAt: cloudTime(2_000) },
+      locationStatus: 'FRESH',
     });
 
     await sendPosition('reentry', 3_000, inside).expect(204, '');
@@ -812,6 +809,56 @@ describe('Geofence monitoring (e2e)', () => {
     const next = expectAlert(second.body, 4_000, nextOutside);
     expect(next.id).not.toBe(alert.id);
   });
+
+  it.each([circle, polygon])(
+    'expires $type monitoring by Cloud update time and recovers the outside episode',
+    async (shape) => {
+      await pair();
+      await saveGeofence(shape).expect(200);
+      await setMonitoring(true).expect(200, monitored('UNKNOWN', shape));
+
+      vi.setSystemTime(start + 2_000);
+      await client()
+        .post(webhookPath)
+        .send(gpsReport('initial-exit', 0))
+        .expect(204);
+      const first = await readGeofence().expect(200);
+      const alert = expectAlert(first.body, 0, outside, shape);
+
+      vi.setSystemTime(start + 5_000);
+      await readGeofence().expect(200, {
+        ...monitored('OUTSIDE', shape),
+        activeAlert: alert,
+      });
+
+      vi.setSystemTime(start + 5_001);
+      await readGeofence().expect(200, monitored('UNKNOWN', shape));
+      await setMonitoring(true).expect(200, monitored('UNKNOWN', shape));
+      await saveGeofence(shape).expect(200, monitored('UNKNOWN', shape));
+
+      await app.close();
+      await startApp();
+      await readGeofence().expect(200, monitored('UNKNOWN', shape));
+
+      await sendPosition('back-outside', 6_000, { lat: 0, lon: 0.03 }).expect(
+        204,
+      );
+      await readGeofence().expect(200, {
+        ...monitored('OUTSIDE', shape),
+        activeAlert: alert,
+      });
+      await sendPosition('back-inside', 7_000, inside).expect(204);
+      await readGeofence().expect(200, monitored('INSIDE', shape));
+
+      vi.setSystemTime(start + 12_001);
+      await readGeofence().expect(200, monitored('UNKNOWN', shape));
+      await sendPosition('next-exit', 13_000).expect(204);
+      const next = await readGeofence().expect(200);
+      expect(expectAlert(next.body, 13_000, outside, shape).id).not.toBe(
+        alert.id,
+      );
+    },
+  );
 
   it.each([circle, polygon])(
     'preserves a $type alert when a report fails admission or does not advance GPS',
@@ -849,9 +896,27 @@ describe('Geofence monitoring (e2e)', () => {
         await client().post(webhookPath).send(report).expect(204, '');
         await readGeofence().expect(200, state);
       }
+      vi.setSystemTime(start + 7_000);
+      await readGeofence().expect(200, state);
+      vi.setSystemTime(start + 7_001);
+      await readGeofence().expect(200, monitored('UNKNOWN', shape));
+
+      await client()
+        .post(webhookPath)
+        .send(gpsReport('accepted-exit', 7_001, inside))
+        .expect(204, '');
+      await readGeofence().expect(200, monitored('UNKNOWN', shape));
+      await client()
+        .post(webhookPath)
+        .send(
+          gpsReport('bad-position-after-expiry', 7_001, { lat: 92, lon: 0 }),
+        )
+        .expect(400);
+      await readGeofence().expect(200, monitored('UNKNOWN', shape));
+
       vi.setSystemTime(start + 9_000);
       await client().post(webhookPath).send(newerInside).expect(400);
-      await readGeofence().expect(200, state);
+      await readGeofence().expect(200, monitored('UNKNOWN', shape));
       await sendPosition('fresh-reentry', 9_000, inside).expect(204);
       await readGeofence().expect(200, monitored('INSIDE', shape));
     },
@@ -874,7 +939,7 @@ describe('Geofence monitoring (e2e)', () => {
     await saveGeofence(narrowed).expect(200, narrowedState);
     await readGeofence().expect(200, narrowedState);
     vi.setSystemTime(start + 5_001);
-    await saveGeofence(narrowed).expect(200, narrowedState);
+    await saveGeofence(narrowed).expect(200, monitored('UNKNOWN', narrowed));
 
     await sendPosition('still-outside-before-edit', 6_000).expect(204);
     const moved = { ...narrowed, center: outside };
@@ -901,11 +966,16 @@ describe('Geofence monitoring (e2e)', () => {
       const enabled = await setMonitoring(true).expect(200);
       const alert = expectAlert(enabled.body, 0, outside, original);
 
-      vi.setSystemTime(start + 5_001);
       const equivalent = { ...circle, center: equivalentCenter };
       const state = { ...monitored('OUTSIDE', equivalent), activeAlert: alert };
       await saveGeofence(equivalent).expect(200, state);
       await readGeofence().expect(200, state);
+
+      vi.setSystemTime(start + 5_001);
+      await saveGeofence(equivalent).expect(
+        200,
+        monitored('UNKNOWN', equivalent),
+      );
     },
   );
 
@@ -972,6 +1042,7 @@ describe('Geofence monitoring (e2e)', () => {
     await readLocation().expect(200, {
       childId: childA,
       location: { ...outside, updatedAt: cloudTime(0) },
+      locationStatus: 'FRESH',
     });
     await readGeofence().expect(200, emptyState());
     await saveGeofence().expect(200, { ...emptyState(), geofence: circle });
@@ -1001,6 +1072,7 @@ describe('Geofence monitoring (e2e)', () => {
   it.each([null, 'INSIDE', 'OUTSIDE', 'UNKNOWN'] as const)(
     'upgrades a v6 circle with result %s and preserves the saved snapshot',
     async (result) => {
+      const wasUnknown = result === 'UNKNOWN';
       await pair();
       await saveGeofence().expect(200);
       const position = result === 'INSIDE' ? inside : outside;
@@ -1008,7 +1080,7 @@ describe('Geofence monitoring (e2e)', () => {
       let heldAlert: ReturnType<typeof expectAlert> | null = null;
       if (result !== null) {
         const enabled = await setMonitoring(true).expect(200);
-        if (result === 'UNKNOWN') {
+        if (wasUnknown) {
           heldAlert = expectAlert(enabled.body, 0);
           vi.setSystemTime(start + 5_001);
           await saveGeofence({ ...circle, radiusMeters: 600 }).expect(200);
@@ -1030,21 +1102,31 @@ describe('Geofence monitoring (e2e)', () => {
         database.close();
       }
 
-      vi.setSystemTime(start + 6_000);
+      vi.setSystemTime(start + (wasUnknown ? 6_000 : 5_000));
       await startApp();
       await readLocation().expect(200, {
         childId: childA,
         location: { ...position, updatedAt: cloudTime(0) },
+        locationStatus: wasUnknown ? 'LAST_KNOWN' : 'FRESH',
       });
       await readGeofence().expect(200, before.body);
-      const upgraded = app
-        .get(SqliteDatabase)
-        .connection.prepare('PRAGMA user_version')
-        .get();
+      const { connection } = app.get(SqliteDatabase);
+      const upgraded = connection.prepare('PRAGMA user_version').get();
       expect(upgraded).toEqual({ user_version: 7 });
+      const migratedGeofence = connection
+        .prepare(
+          'SELECT result FROM child_geofences WHERE child_profile_id = ?',
+        )
+        .get(childA);
+      expect(migratedGeofence).toEqual({ result });
       await app.close();
+      vi.setSystemTime(start + 6_000);
       await startApp();
-      await readGeofence().expect(200, before.body);
+      await readGeofence().expect(200, {
+        ...before.body,
+        result: result === null ? null : 'UNKNOWN',
+        activeAlert: null,
+      });
 
       if (heldAlert) {
         await sendPosition('outside-after-upgrade', 7_000).expect(204);
@@ -1079,6 +1161,7 @@ describe('Geofence monitoring (e2e)', () => {
       await readLocation().expect(200, {
         childId: childA,
         location: { ...newerPoint, updatedAt: cloudTime(2_000) },
+        locationStatus: 'FRESH',
       });
       const state = await readGeofence().expect(200);
       const { activeAlert } = state.body as {
@@ -1117,6 +1200,7 @@ describe('Geofence monitoring (e2e)', () => {
         await readLocation().expect(200, {
           childId: childA,
           location: { ...inside, updatedAt: cloudTime(0) },
+          locationStatus: 'FRESH',
         });
         await readGeofence().expect(200, monitored('INSIDE', shape));
       } finally {
@@ -1127,6 +1211,7 @@ describe('Geofence monitoring (e2e)', () => {
       await readLocation().expect(200, {
         childId: childA,
         location: { ...outside, updatedAt: cloudTime(1_000) },
+        locationStatus: 'FRESH',
       });
       const recovered = await readGeofence().expect(200);
       expectAlert(recovered.body, 1_000, outside, shape);

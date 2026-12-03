@@ -39,7 +39,7 @@ Give the owner of a child profile control of one circular geofence. Report the l
 ## Out of Scope
 
 - Four-point geofences are scheduled for [SCRUM-11](https://clms-ase.atlassian.net/browse/SCRUM-11).
-- Time-driven `UNKNOWN` and GPS recovery under ordinary expiry are scheduled for [SCRUM-12](https://clms-ase.atlassian.net/browse/SCRUM-12). Until then, the API can still show the last evaluation after incoming reports stop.
+- Time-driven `UNKNOWN` and GPS recovery are covered by [SCRUM-12](scrum-12-gps-expiry.md).
 - Frontend integration follows SCRUM-12. GPS accuracy and uncertainty policy, loss warnings, off-site alert delivery, and broader safety verification are tracked in the [Demo 1 requirement traceability](clms-demo-1.md#requirement-traceability).
 
 ## Further Notes

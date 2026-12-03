@@ -93,6 +93,10 @@ describe('Arduino GPS and paired location (e2e)', () => {
       .set('Cookie', cookie);
   }
 
+  function freshLocation(location: typeof firstPosition) {
+    return { childId: childA, location, locationStatus: 'FRESH' };
+  }
+
   function sendReport(report: object = fixture) {
     return client().post(`${webhookPath}/${token}`).send(report);
   }
@@ -124,12 +128,44 @@ describe('Arduino GPS and paired location (e2e)', () => {
   });
 
   it('returns the captured GPS and Cloud update time to the parent of the paired child', async () => {
-    await readLocation().expect(200, { childId: childA, location: null });
+    await readLocation().expect(200, {
+      childId: childA,
+      location: null,
+      locationStatus: 'UNAVAILABLE',
+    });
     await pair();
     await sendReport().expect(204, '');
     await readLocation()
       .expect('Cache-Control', 'no-store')
-      .expect(200, { childId: childA, location: firstPosition });
+      .expect(200, freshLocation(firstPosition));
+  });
+
+  it('labels the last known location after expiry until a fresh position is accepted', async () => {
+    await pair();
+    await sendReport().expect(204, '');
+
+    const recoveredAt = '2026-01-01T00:00:05.126Z';
+    vi.setSystemTime(new Date(recoveredAt));
+    const lastKnown = {
+      childId: childA,
+      location: firstPosition,
+      locationStatus: 'LAST_KNOWN',
+    };
+    await readLocation().expect(200, lastKnown);
+
+    await sendReport(reportAt(fixture.event_id, recoveredAt)).expect(204, '');
+    await readLocation().expect(200, lastKnown);
+    await sendReport({
+      ...reportAt('invalid', recoveredAt),
+      values: [],
+    }).expect(400);
+    await readLocation().expect(200, lastKnown);
+
+    await sendReport(reportAt('new-position', recoveredAt)).expect(204, '');
+    await readLocation().expect(
+      200,
+      freshLocation({ ...secondPosition, updatedAt: recoveredAt }),
+    );
   });
 
   it('accepts the five-second boundary and rejects delayed and future GPS', async () => {
@@ -140,17 +176,23 @@ describe('Arduino GPS and paired location (e2e)', () => {
       reportAt('exact-boundary', secondPosition.updatedAt),
     ).expect(204);
     const latest = { childId: childA, location: secondPosition };
-    await readLocation().expect(200, latest);
+    await readLocation().expect(200, freshLocation(secondPosition));
 
     vi.setSystemTime(new Date('2026-01-01T00:00:07.125Z'));
     await sendReport(reportAt('too-old', '2026-01-01T00:00:02.124Z')).expect(
       400,
     );
-    await readLocation().expect(200, latest);
+    await readLocation().expect(200, {
+      ...latest,
+      locationStatus: 'LAST_KNOWN',
+    });
     await sendReport(reportAt('future', '2026-01-01T00:00:07.126Z')).expect(
       400,
     );
-    await readLocation().expect(200, latest);
+    await readLocation().expect(200, {
+      ...latest,
+      locationStatus: 'LAST_KNOWN',
+    });
   });
 
   it('measures GPS age when the request arrives before the JSON body is parsed', async () => {
@@ -188,13 +230,14 @@ describe('Arduino GPS and paired location (e2e)', () => {
     await readLocation().expect(200, {
       childId: childA,
       location: secondPosition,
+      locationStatus: 'LAST_KNOWN',
     });
   });
 
   it('remembers accepted and ignored event IDs across restart', async () => {
     await pair();
     await sendReport().expect(204);
-    const latest = { childId: childA, location: firstPosition };
+    const latest = freshLocation(firstPosition);
     await sendReport().expect(204, '');
     await readLocation().expect(200, latest);
 
@@ -227,10 +270,7 @@ describe('Arduino GPS and paired location (e2e)', () => {
     await sendReport(reportAt('new-report', secondPosition.updatedAt)).expect(
       204,
     );
-    await readLocation().expect(200, {
-      childId: childA,
-      location: secondPosition,
-    });
+    await readLocation().expect(200, freshLocation(secondPosition));
   });
 
   it('hides the location from anonymous callers and the other parent', async () => {
@@ -251,11 +291,9 @@ describe('Arduino GPS and paired location (e2e)', () => {
     await readLocation(childB, cookieB).expect(200, {
       childId: childB,
       location: null,
+      locationStatus: 'UNAVAILABLE',
     });
-    await readLocation().expect(200, {
-      childId: childA,
-      location: firstPosition,
-    });
+    await readLocation().expect(200, freshLocation(firstPosition));
   });
 
   it('rejects the wrong URL before parsing JSON and omits its token from errors', async () => {
@@ -269,10 +307,7 @@ describe('Arduino GPS and paired location (e2e)', () => {
       `${webhookPath}/${token}?extra=1`,
     ]) {
       await client().post(path).type('json').send('{').expect(404, notFound);
-      await readLocation().expect(200, {
-        childId: childA,
-        location: firstPosition,
-      });
+      await readLocation().expect(200, freshLocation(firstPosition));
     }
     await client().get(`${webhookPath}/${token}`).expect(404, notFound);
     await client()
@@ -280,21 +315,23 @@ describe('Arduino GPS and paired location (e2e)', () => {
       .type('json')
       .send('{')
       .expect(400, { statusCode: 400, message: 'Bad Request' });
-    await readLocation().expect(200, {
-      childId: childA,
-      location: firstPosition,
-    });
+    await readLocation().expect(200, freshLocation(firstPosition));
   });
 
   it('keeps the receiver closed when its access configuration is incomplete or invalid', async () => {
     await pair();
     const notFound = { statusCode: 404, message: 'Not Found' };
+    const empty = {
+      childId: childA,
+      location: null,
+      locationStatus: 'UNAVAILABLE',
+    };
 
     vi.stubEnv('CLMS_ARDUINO_WEBHOOK_DEVICE_ID', undefined);
     await app.close();
     await startApp();
     await sendReport().expect(404, notFound);
-    await readLocation().expect(200, { childId: childA, location: null });
+    await readLocation().expect(200, empty);
 
     vi.stubEnv('CLMS_ARDUINO_WEBHOOK_DEVICE_ID', demoDevice.deviceId);
     vi.stubEnv('CLMS_ARDUINO_WEBHOOK_TOKEN', 'bad-token');
@@ -304,12 +341,16 @@ describe('Arduino GPS and paired location (e2e)', () => {
       .post(`${webhookPath}/bad-token`)
       .send(fixture)
       .expect(404, notFound);
-    await readLocation().expect(200, { childId: childA, location: null });
+    await readLocation().expect(200, empty);
   });
 
   it('requires a redeemed pairing with the approved device and Thing', async () => {
     const forbidden = { statusCode: 403, message: 'Forbidden' };
-    const empty = { childId: childA, location: null };
+    const empty = {
+      childId: childA,
+      location: null,
+      locationStatus: 'UNAVAILABLE',
+    };
     await sendReport().expect(403, forbidden);
     await readLocation().expect(200, empty);
     const code = issuePairingCode(app.get(SqliteDatabase), {
@@ -343,11 +384,9 @@ describe('Arduino GPS and paired location (e2e)', () => {
     await readLocation(childB, cookieB).expect(200, {
       childId: childB,
       location: null,
+      locationStatus: 'UNAVAILABLE',
     });
-    await readLocation().expect(200, {
-      childId: childA,
-      location: firstPosition,
-    });
+    await readLocation().expect(200, freshLocation(firstPosition));
   });
 
   it('rejects missing, ambiguous, or invalid GPS without reserving the event ID', async () => {
@@ -389,10 +428,7 @@ describe('Arduino GPS and paired location (e2e)', () => {
         statusCode: 400,
         message: 'Bad Request',
       });
-      await readLocation().expect(200, {
-        childId: childA,
-        location: firstPosition,
-      });
+      await readLocation().expect(200, freshLocation(firstPosition));
     }
     await client()
       .post(`${webhookPath}/${token}`)
@@ -404,19 +440,13 @@ describe('Arduino GPS and paired location (e2e)', () => {
         ),
       )
       .expect(400);
-    await readLocation().expect(200, {
-      childId: childA,
-      location: firstPosition,
-    });
+    await readLocation().expect(200, freshLocation(firstPosition));
 
     await sendReport({
       ...report,
       values: [...report.values].reverse(),
     }).expect(204);
-    await readLocation().expect(200, {
-      childId: childA,
-      location: secondPosition,
-    });
+    await readLocation().expect(200, freshLocation(secondPosition));
   });
 
   it('preserves the newest GPS when valid reports arrive concurrently', async () => {
@@ -429,10 +459,7 @@ describe('Arduino GPS and paired location (e2e)', () => {
       ),
       sendReport().expect(204),
     ]);
-    await readLocation().expect(200, {
-      childId: childA,
-      location: secondPosition,
-    });
+    await readLocation().expect(200, freshLocation(secondPosition));
   });
 });
 
