@@ -125,3 +125,20 @@ Verified frontend revision `6ba2ee530c05cc1f0571d7f32a9724566510a4c8` against th
 | Pending | Live Arduino Cloud rehearsal | Rehearse both shapes and monitoring with a real phone under [SCRUM-16](https://clms-ase.atlassian.net/browse/SCRUM-16). |
 
 See the [SCRUM-15 spec](../specs/scrum-15-geofence-monitoring-website.md) for scope and decisions. [SCRUM-15](https://clms-ase.atlassian.net/browse/SCRUM-15) tracks acceptance.
+
+## SCRUM-16 out-of-area alerts and Demo 1 rehearsal
+
+Verified frontend revision `3dd67ed2dd35194c70bc22bec22e075dfa86343a` against the compiled backend at `1faa9df7fadc93499119d3b34bd44f437708076d`. Windows Chrome 158 used localhost, two fictitious parents, an isolated SQLite database, and controlled GPS through the Arduino webhook. Frontend lint, 17 unit tests, typecheck and build passed. Backend lint, typecheck, one unit test, 81 HTTP E2E tests, and build passed. The SCRUM-13, SCRUM-14, and SCRUM-15 browser suites passed. [Frontend PR](https://github.com/giabao182/CLMS-FE/pull/13) · [Frontend main CI](https://github.com/giabao182/CLMS-FE/actions/runs/47391596606)
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Open and hold one alert | A controlled outside report showed one banner under the page header, naming the child and giving the opening position and Cloud update time from the API alert. Two further outside reports moved the marker and kept the same alert ID and banner text. |
+| Pass | Return and next exit | An inside report cleared the banner, and the API returned no alert. The next exit showed a new alert ID with its own position and time. |
+| Pass | Expiry and recovery | A replayed `OUTSIDE` snapshot after expiry showed `Unknown` and the last known marker with its timestamp, without a banner. The API returned `UNKNOWN` and no alert. A fresh outside report restored the same alert ID, position, and time. |
+| Pass | Controls and degradation | A failed snapshot refresh hid the banner while the API still held the alert. With snapshot reads stalled, saving a geofence that contained the position cleared the banner from the save response. A save that placed the child outside and re-enabling monitoring while outside each showed a new alert ID. A per-frame check found no painted frame where the banner and “Outside zone” disagreed. |
+| Pass | Access, layout, and regression | The other parent saw the unavailable state with no banner and received `404` for the geofence read. At 390 px the banner sat directly under the header in the first viewport without horizontal overflow. The page never included the word “safe”. |
+| Pending | Live Arduino Cloud rehearsal | Rehearse with a real phone through Arduino Cloud, Apps Script, and ngrok following the [SCRUM-16 live rehearsal](../specs/scrum-16-out-of-area-alerts-demo-rehearsal.md#live-rehearsal). |
+
+The red runs showed a missing banner, a banner kept beside `Unknown` for a replayed `OUTSIDE` snapshot, a painted frame showing “Outside zone” without the banner, and an accepted alert for another child. Each passed with the implementation.
+
+See the [SCRUM-16 spec](../specs/scrum-16-out-of-area-alerts-demo-rehearsal.md) for scope and decisions. [SCRUM-16](https://clms-ase.atlassian.net/browse/SCRUM-16) tracks acceptance.

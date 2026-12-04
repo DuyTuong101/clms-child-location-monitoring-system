@@ -91,6 +91,8 @@ Arduino IoT Remote → Arduino Cloud Thing → Apps Script /exec → Quick Tunne
        }
    ```
 
+   To use ngrok instead, run `ngrok http 127.0.0.1:8080` and copy the HTTPS forwarding address it prints. The tunnel still reaches only Caddy, which exposes only the webhook path. Use that host wherever the steps below name the Quick Tunnel host. [ngrok documentation](https://ngrok.com/docs/)
+
 4. In a private PowerShell session in `backend/`, set the device ID and generate a process-local token. With clipboard history and sync disabled, copy the full CLMS webhook URL for step 5. Keep this session open so the backend can inherit the token.
 
    ```powershell
@@ -124,7 +126,7 @@ Arduino IoT Remote → Arduino Cloud Thing → Apps Script /exec → Quick Tunne
 
 6. Deploy through **Deploy → New deployment → Web app**. Set **Execute as** to **Me** and **Who has access** to **Anyone** so Arduino Cloud can call the web app. In your Arduino Thing's **Data Forwarding**, paste the deployed URL ending in `/exec` and append `?key=<ARDUINO_WEBHOOK_KEY>` using your relay key. Keep both complete URLs private. [Google Apps Script web app deployment](https://developers.google.com/apps-script/guides/web#deploy_a_script_as_a_web_app)
 7. Run `npm run build` and `npm run start:prod` on port `3000` in the backend terminal from step 4. Check that the tunnel rejects a POST with a dummy token and a request to `/children`. Trigger two GPS updates in IoT Remote. Read `GET /children/<child-id>/location` on localhost after each update. The owner should see a position and increasing `updatedAt` values. The other parent should receive `404`. A spreadsheet row confirms arrival at Apps Script. The owner reads confirm CLMS ingestion. [Parent API handoff](../api/demo-1-parent-api.md#requests-and-responses)
-8. Record the results in the [acceptance checklist](../acceptance/clms-demo-1.md#scrum-9-gps-ingestion) with credentials, complete URLs, coordinates, and Arduino IDs removed. Disable forwarding on your test Thing, stop `cloudflared` and Caddy, and close the backend session to discard the token. For the next run, generate a fresh token and update `CLMS_RECEIVER_URL` with the new tunnel address and token. Reuse the same Apps Script deployment URL and Arduino key.
+8. Record the results in the [acceptance checklist](../acceptance/clms-demo-1.md#scrum-9-gps-ingestion) with credentials, complete URLs, coordinates, and Arduino IDs removed. Disable forwarding on your test Thing, stop the tunnel and Caddy, and close the backend session to discard the token. For the next run, generate a fresh token and update `CLMS_RECEIVER_URL` with the new tunnel address and token. Reuse the same Apps Script deployment URL and Arduino key.
 
 If Apps Script reports a DNS error for a `trycloudflare.com` address, check that the tunnel is running and update `CLMS_RECEIVER_URL` to the address printed by the current tunnel. If CLMS rejects a report for age, check clock synchronization and confirm IoT Remote is sending new GPS samples.
 
