@@ -106,6 +106,22 @@ Verified frontend revision `2a3070fbf051da848c184841a6f15dc673be9d7a` against th
 | Pass | Pair the prepared device | The owner redeemed an issued code and saw the saved pairing after reload. The browser explained invalid, consumed, and conflicting codes. After a simulated lost POST response, a pairing read confirmed the saved device. |
 | Pass | Plot and retain accepted GPS on localhost | The grid was empty before the first controlled report. Two accepted webhook reports moved the marker and displayed their Cloud update times. Expiry and failed refreshes kept the point and timestamp under “Last known location”. A fresh report restored the current marker, including with a skewed browser clock. |
 | Pass | Session, ownership, and regression | The browser cancelled a pending location request on navigation and returned to sign-in after expiry. The other parent received `404` on pairing and location requests for the first profile, including an attempted pairing write. Both the SCRUM-13 browser regression and the 390 px profile check passed. |
-| Pending | Live Arduino Cloud website rehearsal | The website paired the prepared test phone. The temporary tunnel rejected public access to parent routes and invalid webhook credentials. The relay retained its original destination, so the browser run still needs to verify two live GPS updates and expiry. |
+| Pass | Live Arduino Cloud website rehearsal | On 2026-12-04 ICT, live iPhone GPS reached the localhost website through Arduino Cloud, the team's Apps Script relay, and ngrok. A newer report moved the marker and advanced its Cloud timestamp. During a gap, the map kept the same marker and timestamp under “Last known location”. The temporary tunnel rejected public access to parent routes and invalid webhook credentials. |
 
 [SCRUM-14](https://clms-ase.atlassian.net/browse/SCRUM-14) tracks acceptance.
+
+## SCRUM-15 geofence and monitoring controls
+
+Verified frontend revision `6ba2ee530c05cc1f0571d7f32a9724566510a4c8` against the compiled backend at `7111517c4f5cf04f97801466a8dc1ef34d131f56`. Windows Chrome used localhost, two fictitious parents, an isolated SQLite database, and controlled GPS through the Arduino webhook. Frontend lint, 16 unit tests, typecheck and build passed. Backend lint, typecheck, one unit test, 81 HTTP E2E tests, and build passed. [Frontend PR](https://github.com/giabao182/CLMS-FE/pull/12) · [Frontend main CI](https://github.com/giabao182/CLMS-FE/actions/runs/47363668457)
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Load and save a circle | A profile without a geofence said so and disabled the monitoring switch. A circle saved through the API reloaded on the map and in the editor. Keyboard and pointer picks set the center, a zero radius was rejected without a request, and the saved circle survived reload. |
+| Pass | Save and replace four points | Four picked points saved and reloaded in their submitted order. The circle and the four-point geofence replaced each other, and the API returned one geofence. |
+| Pass | Server rejection | A crossing boundary and a duplicate point reached the backend and returned `400`. The page listed the shape rules, kept the draft, and kept drawing the saved circle, which the API still returned. Discarding restored the saved circle. |
+| Pass | Monitoring controls | Enabling before pairing showed `Unknown` immediately. Controlled inside and outside reports showed “Inside zone” and “Outside zone”. Disabling showed monitoring off and the API returned a `null` result. |
+| Pass | Refresh and degradation | A failed snapshot refresh showed `Unknown` while the backend still returned `OUTSIDE`. A replayed `OUTSIDE` snapshot turned `Unknown` once the position expired. With snapshot reads stalled, a save during monitoring showed the result from the save response. Session expiry returned to sign-in. |
+| Pass | Access, layout, and regression | The other parent saw the unavailable state and received `404` for the geofence read and both writes. The first profile kept its geofence and monitoring. The editor fit a 390 px viewport. The SCRUM-13 and SCRUM-14 browser suites passed. |
+| Pending | Live Arduino Cloud rehearsal | Rehearse both shapes and monitoring with a real phone under [SCRUM-16](https://clms-ase.atlassian.net/browse/SCRUM-16). |
+
+See the [SCRUM-15 spec](../specs/scrum-15-geofence-monitoring-website.md) for scope and decisions. [SCRUM-15](https://clms-ase.atlassian.net/browse/SCRUM-15) tracks acceptance.

@@ -28,6 +28,22 @@ The approved association between an **Arduino device** and a **child profile**.
 
 The permitted area configured for a **child profile**.
 
+**Circular geofence**
+
+A **geofence** defined by a center and a radius in meters.
+
+**Four-point geofence**
+
+A **geofence** bounded by four points joined in the order the parent chose.
+
+**Monitoring**
+
+The parent's setting that decides whether CLMS checks the **child profile**'s position against its **geofence**.
+
+**Geofence result**
+
+What CLMS currently knows while **monitoring** is on: `INSIDE`, `OUTSIDE`, or `UNKNOWN` when no usable position is available.
+
 **Outside episode**
 
 A period of monitoring associated with one confirmed outside condition.
