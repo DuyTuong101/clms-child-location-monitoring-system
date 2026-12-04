@@ -1,6 +1,6 @@
 # SCRUM-16 out-of-area alerts and the Demo 1 rehearsal
 
-**Status** `ready-for-agent`
+**Status** `ready-for-human`
 
 ## Problem Statement
 
@@ -86,4 +86,4 @@ Record the tested revisions and results in a SCRUM-16 section of the [Demo 1 acc
 
 ## Further Notes
 
-Frontend work lands in a CLMS-FE pull request from `main` at `6ba2ee5`. CLMS then pins the tested frontend revision and records acceptance. The [SCRUM-16 issue](https://clms-ase.atlassian.net/browse/SCRUM-16) tracks acceptance.
+Frontend work landed in [CLMS-FE PR #13](https://github.com/giabao182/CLMS-FE/pull/13), merged at `3dd67ed`. CLMS pins that revision and records the localhost acceptance. The live rehearsal with a real phone remains for the demo team. The [SCRUM-16 issue](https://clms-ase.atlassian.net/browse/SCRUM-16) tracks acceptance.
