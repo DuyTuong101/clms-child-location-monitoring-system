@@ -96,3 +96,16 @@ Verified frontend revision `3802a677e8a2760bd76c03f49d9a040f77bb2825` with the c
 | Pass | Connected route scope | Direct navigation to MFA, tracking, devices, geofences, and alerts displayed the not-found screen. |
 
 See the [SCRUM-13 spec](../specs/scrum-13-parent-website-access.md) for route and scope decisions.
+
+## SCRUM-14 Arduino pairing and GPS map
+
+Verified frontend revision `2a3070fbf051da848c184841a6f15dc673be9d7a` against the compiled backend at `653df1e1dbb4961ecde480409b6abc41fc677789`. Windows Chrome used localhost, two fictitious parents, and an isolated SQLite database. Frontend lint, eight unit tests, typecheck and build passed. Backend lint, typecheck, one unit test, 81 HTTP E2E tests, and build passed. [Frontend PR](https://github.com/giabao182/CLMS-FE/pull/11) · [Frontend main CI](https://github.com/giabao182/CLMS-FE/actions/runs/47225432699)
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Pair the prepared device | The owner redeemed an issued code and saw the saved pairing after reload. The browser explained invalid, consumed, and conflicting codes. After a simulated lost POST response, a pairing read confirmed the saved device. |
+| Pass | Plot and retain accepted GPS on localhost | The grid was empty before the first controlled report. Two accepted webhook reports moved the marker and displayed their Cloud update times. Expiry and failed refreshes kept the point and timestamp under “Last known location”. A fresh report restored the current marker, including with a skewed browser clock. |
+| Pass | Session, ownership, and regression | The browser cancelled a pending location request on navigation and returned to sign-in after expiry. The other parent received `404` on pairing and location requests for the first profile, including an attempted pairing write. Both the SCRUM-13 browser regression and the 390 px profile check passed. |
+| Pending | Live Arduino Cloud website rehearsal | The website paired the prepared test phone. The temporary tunnel rejected public access to parent routes and invalid webhook credentials. The relay retained its original destination, so the browser run still needs to verify two live GPS updates and expiry. |
+
+[SCRUM-14](https://clms-ase.atlassian.net/browse/SCRUM-14) tracks acceptance.
