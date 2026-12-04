@@ -1,6 +1,6 @@
 # SCRUM-15 geofence and monitoring controls on the Demo 1 website
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 
@@ -74,4 +74,4 @@ After all slices are green, run the frontend lint, unit tests, build, and all sm
 
 ## Further Notes
 
-Frontend work lands as a CLMS-FE pull request from `main` at `2a3070f`. CLMS then pins the tested frontend revision. The [SCRUM-15 issue](https://clms-ase.atlassian.net/browse/SCRUM-15) tracks acceptance.
+Frontend work landed in [CLMS-FE PR #12](https://github.com/giabao182/CLMS-FE/pull/12) from `main` at `2a3070f`. CLMS pins the tested frontend revision. The [SCRUM-15 issue](https://clms-ase.atlassian.net/browse/SCRUM-15) tracks acceptance.
