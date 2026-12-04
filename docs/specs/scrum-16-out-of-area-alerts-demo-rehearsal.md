@@ -40,17 +40,19 @@ Show the current out-of-area alert as a banner at the top of the child profile p
 
 ## Testing Decisions
 
-Observe red before green for each slice. Test the request wrapper and the visibility rule with the frontend `node:test` suite. Test user-visible behavior with a SCRUM-16 browser smoke script on the existing harness: compiled backend, isolated SQLite, Vite on `http://localhost`, headless Chrome, seeded fictitious parents, CLI pairing codes, and controlled GPS through the webhook fixture. Prior art: the SCRUM-15 smoke script.
+Observe red before green for each slice. A good test drives CLMS the way a parent and the phone do and asserts what the API returns and what the page shows. Internal functions and component state are covered only through that behavior. Use the two existing seams:
+
+- The frontend `node:test` suite with a stubbed `fetch` tests the alert ownership check in the request wrapper. Prior art: the SCRUM-15 geofence request tests.
+- A SCRUM-16 browser smoke script on the existing harness tests everything else: compiled backend, isolated SQLite, Vite on `http://localhost`, headless Chrome, seeded fictitious parents, CLI pairing codes, and controlled GPS through the webhook fixture. Prior art: the SCRUM-15 smoke script. Its expiry, failed-refresh, and monitoring stages cover the visibility rule.
 
 | Slice | Observable completion criteria |
 | --- | --- |
 | 1. Alert ownership | A snapshot whose alert names another child is rejected as a mismatched response. |
-| 2. Visibility rule | `OUTSIDE` with a fresh position and an alert yields the alert. A failed refresh, an expired position, `UNKNOWN`, `INSIDE`, and disabled monitoring yield none. Displayed results match SCRUM-15. |
-| 3. Open and hold | Controlled outside GPS shows one banner at the top with the child, position, and time from the API alert. Two further outside reports move the marker and leave the API alert ID and the banner text unchanged. |
-| 4. Return and next exit | An inside report clears the banner and shows “Inside zone”, and the API returns no alert. The next outside report shows a banner with a new ID, position, and time. |
-| 5. Expiry and recovery | With reports stopped while outside, the page shows `Unknown`, no banner, and the marker under “Last known location” with its timestamp. The next valid outside report restores the banner with the original ID, position, and time. |
-| 6. Controls and degradation | A failed snapshot refresh hides the banner while the API still returns `OUTSIDE`. Saving a geofence that contains the position clears the banner from the save response. Disabling monitoring clears it. Enabling again while outside shows a new ID. |
-| 7. Access, layout, and regression | The other parent sees the unavailable state with no banner and receives `404` for the geofence read. At 390 px the banner sits in the first viewport without horizontal overflow. The page text never includes the word “safe”. The SCRUM-13, SCRUM-14, and SCRUM-15 smoke scripts still pass. |
+| 2. Open and hold | Controlled outside GPS shows one banner at the top with the child, position, and time from the API alert. Two further outside reports move the marker and leave the API alert ID and the banner text unchanged. |
+| 3. Return and next exit | An inside report clears the banner and shows “Inside zone”, and the API returns no alert. The next outside report shows a banner with a new ID, position, and time. |
+| 4. Expiry and recovery | With reports stopped while outside, the page shows `Unknown`, no banner, and the marker under “Last known location” with its timestamp. The next valid outside report restores the banner with the original ID, position, and time. |
+| 5. Controls and degradation | A failed snapshot refresh hides the banner while the API still returns `OUTSIDE`. Saving a geofence that contains the position clears the banner from the save response. Disabling monitoring clears it. Enabling again while outside shows a new ID. |
+| 6. Access, layout, and regression | The other parent sees the unavailable state with no banner and receives `404` for the geofence read. At 390 px the banner sits in the first viewport without horizontal overflow. The page text never includes the word “safe”. The SCRUM-13, SCRUM-14, and SCRUM-15 smoke scripts still pass. |
 
 After all slices are green, run the frontend lint, unit tests, build, and all smoke scripts, plus the backend lint, typecheck, unit tests, HTTP E2E tests, and build. Review against repository standards and this specification, fix findings, and rerun affected checks.
 
