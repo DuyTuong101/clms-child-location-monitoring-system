@@ -1,6 +1,6 @@
 # SCRUM-22 out-of-area alerts in the browser
 
-**Status** `approved`
+**Status** `implemented`
 
 ## Problem Statement
 
