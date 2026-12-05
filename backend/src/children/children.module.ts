@@ -7,7 +7,9 @@ import {
   NotFoundException,
   Param,
   Patch,
+  Post,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { CurrentUser } from '@nestjs/authentication';
 import { z } from 'zod';
 import { CHILDREN_ROUTE } from '../configure-http.js';
@@ -21,7 +23,7 @@ type ChildProfile = {
 
 type OwnedProfile = { parentId: string; profileId: string };
 
-const renameBody = z.strictObject({
+const displayNameBody = z.strictObject({
   displayName: z.string().trim().min(1).max(100),
 });
 
@@ -33,10 +35,21 @@ class ChildProfiles {
     return this.database.connection
       .prepare(
         `
-      SELECT id, display_name AS displayName FROM child_profiles WHERE parent_id = ? ORDER BY id
+      SELECT id, display_name AS displayName FROM child_profiles WHERE parent_id = ? ORDER BY display_name COLLATE NOCASE, id
     `,
       )
       .all(parentId) as ChildProfile[];
+  }
+
+  create(parentId: string, displayName: string): ChildProfile {
+    return this.database.connection
+      .prepare(
+        `
+      INSERT INTO child_profiles (id, parent_id, display_name) VALUES ($id, $parentId, $displayName)
+      RETURNING id, display_name AS displayName
+    `,
+      )
+      .get({ id: randomUUID(), parentId, displayName }) as ChildProfile;
   }
 
   get(owner: OwnedProfile): ChildProfile {
@@ -78,6 +91,15 @@ class ChildrenController {
     return this.profiles.list(parentId);
   }
 
+  @Post()
+  create(
+    @CurrentUser('id') parentId: string,
+    @Body({ schema: displayNameBody })
+    { displayName }: z.infer<typeof displayNameBody>,
+  ): ChildProfile {
+    return this.profiles.create(parentId, displayName);
+  }
+
   @Get(':id')
   get(
     @CurrentUser('id') parentId: string,
@@ -90,7 +112,7 @@ class ChildrenController {
   rename(
     @CurrentUser('id') parentId: string,
     @Param('id') profileId: string,
-    @Body({ schema: renameBody }) { displayName }: z.infer<typeof renameBody>,
+    @Body({ schema: displayNameBody }) { displayName }: z.infer<typeof displayNameBody>,
   ): ChildProfile {
     return this.profiles.rename({ parentId, profileId }, displayName);
   }

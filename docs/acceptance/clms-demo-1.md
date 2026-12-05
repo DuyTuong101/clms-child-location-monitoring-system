@@ -261,3 +261,20 @@ Verified frontend revision `ff10f8476ed4bbf35b1ff1aa83e636ec22d83e75` against th
 | Pending | Real tiles | The network's DNS still blocked `tile.openstreetmap.org`, so the localhost check ran without tiles. Repeat on the demo network with secure DNS on, as noted under SCRUM-17. |
 
 CLMS pins frontend `394683b3418dcbd0d7df505fdb7f06d02bb8c6ff`, the merge of PR #17, whose tree matches the verified revision. See the [SCRUM-20 spec](../specs/scrum-20-drag-circular-geofence.md) for scope and decisions. [SCRUM-20](https://clms-ase.atlassian.net/browse/SCRUM-20) tracks acceptance.
+
+## SCRUM-21 create a child profile from the dashboard
+
+Verified CLMS-FE revision `9b86040dc557b904c98dc65e299e58fdfae4b25a`, rebased on the SCRUM-20 merge, against the compiled backend of this branch on Node.js 22.23.2, with headless Chrome, fictitious parents, isolated SQLite files, and intercepted map tiles. Backend lint, typecheck, 58 unit tests, 134 HTTP E2E tests, and build passed. Frontend lint, 31 unit tests, and build passed, and the SCRUM-13 to SCRUM-21 browser suites passed.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Create through the API | `POST /children` returned `201` with a random UUID and the trimmed name. The profile appeared in `GET /children` and `GET /children/<id>`. A 100-character name was accepted. |
+| Pass | Rejected without creating | No session gave `401`. Missing, empty, whitespace-only, 101-character, non-string, and null names, and bodies with extra keys, gave `400` with the generic body. A foreign Origin gave `403`. The list stayed empty after each. |
+| Pass | Owner isolation | Parent B's list omitted parent A's new profile. Parent B got the unknown-profile `404` on read, rename, pairing read and redeem, location, geofence read and save, and monitoring. Parent A still read the profile, with no pairing and no geofence. |
+| Pass | Order and seed | Profiles listed by name ignoring ASCII case, then by ID. Two profiles with the same name both existed. The seed command still worked beside created profiles and kept its IDs. |
+| Pass | Add child on the website | Both Add child links opened the page, and Cancel returned to the overview. Blank and 101-character names showed the field error and created nothing. A double submit created one profile. The parent landed on the new profile with “No device paired.”, Back reached the overview, and two children listed as An, Minh Anh. |
+| Pass | Isolation on the website | Parent B neither listed nor opened parent A's child and saw “This child profile is unavailable for your account.” |
+| Pass | Layout | The Add child page had no horizontal scroll at 390 and 1280 px, showed focus on the field and both buttons, and passed the parent-facing scan. |
+| Pending | Integrated verification | Run Backend CI on the merged revision. |
+
+CLMS pins frontend `daa57496842c82ffd8afcde78e78d5bb772edad4`, the merge of PR #18, whose tree matches the verified revision. See the [SCRUM-21 spec](../specs/scrum-21-create-child-profile.md) for scope and decisions. [SCRUM-21](https://clms-ase.atlassian.net/browse/SCRUM-21) tracks acceptance.
