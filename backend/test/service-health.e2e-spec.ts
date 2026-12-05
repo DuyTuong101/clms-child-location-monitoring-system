@@ -7,6 +7,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { configureHttp } from '../src/configure-http.js';
+import { SqliteDatabase } from '../src/database/sqlite-database.js';
 import { readSessionCookie } from './parent-session-cookie.js';
 
 const parent = {
@@ -14,6 +15,7 @@ const parent = {
   password: 'A-fictitious-demo-password',
 };
 const healthy = { status: 'ok' };
+const unavailable = { statusCode: 503, message: 'Service Unavailable' };
 
 describe('Service health (e2e)', () => {
   let app: INestApplication<App>;
@@ -60,6 +62,27 @@ describe('Service health (e2e)', () => {
 
     expect(response.body).toEqual(healthy);
     expect(response.headers['cache-control']).toBe('no-store');
+  });
+
+  async function expectUnavailable() {
+    const response = await client().get('/health').expect(503);
+
+    expect(response.body).toEqual(unavailable);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.text).not.toContain(dbDirectory);
+    expect(response.text).not.toMatch(/sqlite|database|version/i);
+  }
+
+  it('reports an unusable service when the database connection is closed', async () => {
+    app.get(SqliteDatabase).connection.close();
+
+    await expectUnavailable();
+  });
+
+  it('reports an unusable service when the schema is newer than the backend', async () => {
+    app.get(SqliteDatabase).connection.exec('PRAGMA user_version = 999');
+
+    await expectUnavailable();
   });
 
   it('no longer serves the placeholder root route', async () => {
