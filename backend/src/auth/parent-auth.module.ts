@@ -36,6 +36,7 @@ import {
 } from './sign-in-attempts.js';
 import { parentAuthenticationOptions } from './two-step-settings.js';
 import { SqliteTwoStepStore } from './two-step-store.js';
+import { TwoStepVerificationController } from './two-step-verification.js';
 
 @Controller(PARENT_AUTH_ROUTE)
 class ParentAuthController {
@@ -86,7 +87,7 @@ class ParentAuthController {
       useFactory: parentAuthenticationOptions,
     }),
   ],
-  controllers: [ParentAuthController],
+  controllers: [ParentAuthController, TwoStepVerificationController],
   providers: [
     ParentCredentials,
     ParentCookieProvider,

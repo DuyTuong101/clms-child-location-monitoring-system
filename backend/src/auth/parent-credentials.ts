@@ -68,6 +68,16 @@ export class ParentCredentials {
     return { id, email };
   }
 
+  account(id: string): ParentAccount {
+    const parent = this.database.connection
+      .prepare('SELECT id, email FROM parents WHERE id = ?')
+      .get(id) as ParentAccount | undefined;
+    if (!parent) {
+      throw new UnauthorizedException();
+    }
+    return { id: parent.id, email: parent.email };
+  }
+
   async verify({
     email,
     password,
