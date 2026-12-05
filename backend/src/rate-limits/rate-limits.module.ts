@@ -1,6 +1,7 @@
 import { type ExecutionContext, Injectable, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import {
+  SkipThrottle,
   ThrottlerGuard,
   type ThrottlerLimitDetail,
   ThrottlerModule,
@@ -15,6 +16,18 @@ import {
 import { TooManyRequestsException } from './too-many-requests.exception.js';
 
 type ClientRequest = Request & { user?: { id: string } | null };
+
+const requestLimit = {
+  parent: 'parent',
+  anonymous: 'anonymous',
+  webhook: 'webhook',
+} as const;
+
+export function SkipRequestLimits(): MethodDecorator & ClassDecorator {
+  return SkipThrottle(
+    Object.fromEntries(Object.values(requestLimit).map((name) => [name, true])),
+  );
+}
 
 const reportedDevice = z.object({ device_id: z.string() });
 
@@ -59,7 +72,7 @@ class RetryAfterThrottlerGuard extends ThrottlerGuard {
         generateKey: (_context, tracker, name) => `${name}:${tracker}`,
         throttlers: [
           {
-            name: 'parent',
+            name: requestLimit.parent,
             limit: parentRequests.limit,
             ttl: parentRequests.windowMs,
             blockDuration: 0,
@@ -67,7 +80,7 @@ class RetryAfterThrottlerGuard extends ThrottlerGuard {
             getTracker: (request) => signedInParent(request as ClientRequest),
           },
           {
-            name: 'anonymous',
+            name: requestLimit.anonymous,
             limit: anonymousRequests.limit,
             ttl: anonymousRequests.windowMs,
             blockDuration: 0,
@@ -76,7 +89,7 @@ class RetryAfterThrottlerGuard extends ThrottlerGuard {
               Boolean(signedInParent(clientRequest(context))),
           },
           {
-            name: 'webhook',
+            name: requestLimit.webhook,
             limit: webhookDeviceRequests.limit,
             ttl: webhookDeviceRequests.windowMs,
             blockDuration: 0,

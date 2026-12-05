@@ -25,6 +25,22 @@ describe('Service health (e2e)', () => {
     return request(app.getHttpServer());
   }
 
+  async function signIn(): Promise<string> {
+    await client().post('/auth/register').send(parent).expect(201);
+    return readSessionCookie(
+      await client().post('/auth/login').send(parent).expect(200),
+    ).split(';')[0];
+  }
+
+  async function expectUnavailable() {
+    const response = await client().get('/health').expect(503);
+
+    expect(response.body).toEqual(unavailable);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.text).not.toContain(dbDirectory);
+    expect(response.text).not.toMatch(/sqlite|database|version/i);
+  }
+
   async function startApp() {
     const module = await Test.createTestingModule({
       imports: [AppModule],
@@ -54,10 +70,7 @@ describe('Service health (e2e)', () => {
   });
 
   it('reports the same health to a signed-in parent', async () => {
-    await client().post('/auth/register').send(parent).expect(201);
-    const cookie = readSessionCookie(
-      await client().post('/auth/login').send(parent).expect(200),
-    ).split(';')[0];
+    const cookie = await signIn();
 
     const response = await client()
       .get('/health')
@@ -67,15 +80,6 @@ describe('Service health (e2e)', () => {
     expect(response.body).toEqual(healthy);
     expect(response.headers['cache-control']).toBe('no-store');
   });
-
-  async function expectUnavailable() {
-    const response = await client().get('/health').expect(503);
-
-    expect(response.body).toEqual(unavailable);
-    expect(response.headers['cache-control']).toBe('no-store');
-    expect(response.text).not.toContain(dbDirectory);
-    expect(response.text).not.toMatch(/sqlite|database|version/i);
-  }
 
   it('reports an unusable service when the database connection is closed', async () => {
     app.get(SqliteDatabase).connection.close();
@@ -101,6 +105,20 @@ describe('Service health (e2e)', () => {
     await client().post('/auth/register').send(parent).expect(201);
     await client().post('/auth/login').send(parent).expect(200);
     await client().post('/auth/login').send(parent).expect(429);
+  });
+
+  it('answers every health check without using a signed-in parent request limit', async () => {
+    await app.close();
+    vi.stubEnv('CLMS_RATE_LIMIT_PARENT_REQUESTS', '2');
+    await startApp();
+    const cookie = await signIn();
+
+    for (let check = 0; check < 5; check += 1) {
+      await client().get('/health').set('Cookie', cookie).expect(200);
+    }
+    await client().get('/children').set('Cookie', cookie).expect(200);
+    await client().get('/children').set('Cookie', cookie).expect(200);
+    await client().get('/children').set('Cookie', cookie).expect(429);
   });
 
   it('no longer serves the placeholder root route', async () => {

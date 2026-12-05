@@ -16,14 +16,15 @@ import {
   arduinoWebhookPath,
   isArduinoWebhookPath,
 } from './location/arduino-webhook-access.js';
-import { HEALTH_ROUTE } from './health/health.module.js';
 import { TooManyRequestsException } from './rate-limits/too-many-requests.exception.js';
 
 export const PARENT_AUTH_ROUTE = 'auth';
 export const CHILDREN_ROUTE = 'children';
+export const HEALTH_ROUTE = 'health';
 const parentApiPaths = [PARENT_AUTH_ROUTE, CHILDREN_ROUTE].map(
   (route) => `/${route}`,
 );
+const noStorePaths = [...parentApiPaths, `/${HEALTH_ROUTE}`];
 
 @Catch()
 class ApiExceptionFilter extends BaseExceptionFilter {
@@ -71,7 +72,7 @@ export function configureHttp(app: INestApplication): void {
     next();
   };
   app.use(arduinoWebhookPath, app.get(ArduinoWebhookAccess).requireToken);
-  app.use([...parentApiPaths, `/${HEALTH_ROUTE}`], disableCaching);
+  app.use(noStorePaths, disableCaching);
   app.enableCsrfProtection();
   app.useGlobalFilters(new ApiExceptionFilter(app.getHttpAdapter()));
   app.useGlobalPipes(
