@@ -1,6 +1,6 @@
 # SCRUM-32 two-step verification at parent sign-in
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 

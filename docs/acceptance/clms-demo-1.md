@@ -306,3 +306,23 @@ Verified frontend revision `a0a3cde64626f5fbfd27dbddbf8f9cc20830e618` against th
 | Pass | Sign out | Signing out before closing the tab removed the browser's subscription, so the next alert sent nothing to it. |
 
 CLMS pins frontend `02dc39dbdfdd4a006530d6683f455807f9e6da31`, the merge of [PR #20](https://github.com/giabao182/CLMS-FE/pull/20), which follows [PR #19](https://github.com/giabao182/CLMS-FE/pull/19). PR #20 makes the open profile alone decide its alert bar entry, after smoke-16 caught the bar painting a banner before the profile status loaded. Smoke suites 13 to 22 passed on its tree. The notification stays until dismissed because the service worker sets `requireInteraction`. Without fresh reports the result becomes `Unknown` after expiry and the alert bar hides, as the [SCRUM-22 spec](../specs/scrum-22-push-alerts.md) requires. [SCRUM-22](https://clms-ase.atlassian.net/browse/SCRUM-22) tracks acceptance.
+
+## SCRUM-32 two-step verification
+
+Verified locally on Node.js 22.23.2 with isolated SQLite files. Backend lint, typecheck, 78 unit tests, 202 HTTP E2E tests, and build passed. The E2E run included [30 two-step verification tests](../../backend/test/two-step-verification.e2e-spec.ts), and the unit run included the library's session and second-factor store contracts against SQLite and the RFC 6238 test vectors. Each behavior test failed before its implementation. Frontend revision `856b189` on branch `scrum-32-two-step-verification` passed lint, 38 unit tests, typecheck, build, and the SCRUM-13 to SCRUM-22 and SCRUM-32 browser suites.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Encryption key | Without `CLMS_MFA_ENCRYPTION_KEY`, or with a shorter key, startup stopped with an error naming the variable and not its value. A generated key started the backend. |
+| Pass | Turning on | Status read off. Enrolment returned a setup key and an `otpauth` URI with issuer `CLMS`. A wrong code returned `400` and left it off. A correct code returned ten distinct recovery codes, kept the confirming browser signed in, and signed out the parent's other browser with `401`. A second setup returned `409`. |
+| Pass | Signing in | After the password, login returned `{"secondFactorRequired":true}`, and the pending cookie returned `401` on every protected route. A current code, or one from the previous step, completed the sign-in once; reusing it returned `401`. The pending sign-in expired after ten minutes. A parent without two-step verification signed in with the password alone. |
+| Pass | Recovery codes | Each recovery code completed one sign-in, the status counted the codes left, and a used code returned `401`. |
+| Pass | Sign-in limit | The password step and wrong codes counted toward the SCRUM-25 account limit, the next attempt returned `429` with `Retry-After`, and a completed sign-in cleared the count. Malformed bodies and requests without a pending sign-in were not counted. |
+| Pass | Turning off | A wrong password or code returned `400`, kept it on, and counted toward `429`. The password with a current code or a recovery code returned `204`, and the next sign-in needed only the password. |
+| Pass | Upgrade and logs | A schema version 9 database upgraded to version 10 and kept its sessions. Logs contained no setup key, code, recovery code, or password. |
+| Pass | Website in headless Chrome | The Security page showed the QR code and setup key, fit 390 px, refused a wrong code, and showed ten recovery codes once. Sign-in asked for the code after the password, explained a wrong code, and opened the overview with a current code. A recovery code signed in once. The password and a current code turned it off. The parent-facing scan found no developer wording. |
+| Pass | Reliability (SCRUM-28) | `npm run test:reliability` with seed `2343352740`: REL-1 10000/10000 and REL-2 4789/4789, both 100.000% against the 99.9% target. |
+| Pending | GPS-to-result latency (SCRUM-29) | `npm run load:gps-latency` waits for the readiness fix on `main`, because its readiness check still requests the removed `GET /`. Run it after rebasing onto that fix. Baseline on `bae4f89`: p95 about 19 ms. |
+| Pending | Real authenticator app | Turn on two-step verification for a third fictitious parent with an authenticator app on a phone, sign in with its code, then turn it off. |
+
+CLMS pins the frontend after the CLMS-FE pull request merges. See the [SCRUM-32 spec](../specs/scrum-32-two-step-verification.md) for the routes, limits, and key handling. [SCRUM-32](https://clms-ase.atlassian.net/browse/SCRUM-32) tracks acceptance.
