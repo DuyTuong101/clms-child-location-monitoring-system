@@ -44,7 +44,7 @@ A **notification delivery** has one of four states. The database row is the sing
 
 - A new delivery starts `PENDING` with zero attempts and is due at once.
 - An attempt answered `2xx` becomes `SENT`. A send that finishes after its delivery expired still records `SENT`, because the parent received it.
-- An attempt answered `404` or `410` deletes the **push subscription**, which deletes all its deliveries. The parent's other subscriptions are untouched.
+- An attempt answered `404` or `410` deletes the **push subscription**, which deletes all its deliveries, unless the browser registered the same endpoint again with new keys during the attempt. The parent's other subscriptions are untouched.
 - An attempt answered `408`, `429`, or `5xx`, a request timeout, or a network error stays `PENDING`. The delay after attempt *n* is `min(5 s × 2^(n−1), 300 s)`: 5, 10, 20, 40, 80, 160 s, then every 300 s.
 - Any other answer, such as `400`, `401`, `403`, or `413`, becomes `FAILED`.
 - A `PENDING` delivery becomes `EXPIRED` as soon as its **out-of-area alert** no longer exists or one hour has passed since its **alert notification** was created. An alert keeps existing through `UNKNOWN`, so deliveries keep retrying then.
@@ -52,6 +52,7 @@ A **notification delivery** has one of four states. The database row is the sing
 
 ### Retry worker
 
+- Without push keys there is nothing to send, and the worker does not run.
 - One worker per backend process runs every second and on a new alert, right after the alert's transaction commits. Each run first expires `PENDING` deliveries whose alert closed or whose hour has passed, then sends every due `PENDING` delivery that is not already in progress.
 - The worker marks a delivery as in progress in memory before sending and records the outcome afterwards. One backend process owns each database, so in-memory claims are enough.
 - After a restart every `PENDING` delivery that is due is sent on the first run. Deliveries that are backing off wait for their scheduled time.

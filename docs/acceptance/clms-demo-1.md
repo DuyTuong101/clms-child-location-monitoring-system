@@ -325,7 +325,7 @@ Arduino IoT Remote reports no accuracy estimate, so SR2(c) accuracy and boundary
 
 ## SCRUM-24 alert notification retry and recovery
 
-Verified locally on Node.js 22 with isolated SQLite files and a scripted `PushSender` stub. Backend lint, typecheck, 57 unit tests, 191 HTTP E2E tests, and build passed. The retry, permanent-failure, gone-subscription, and expiry tests each failed before their implementation. The restart, migration, unknown-position, and slow-sender tests passed on first run because the database-driven worker already covered them; they guard those behaviors. There is no website change, so the browser suites were not rerun.
+Verified locally on Node.js 22 with isolated SQLite files and a scripted `PushSender` stub. Backend lint, typecheck, 57 unit tests, 192 HTTP E2E tests, and build passed. The retry, permanent-failure, gone-subscription, and expiry tests each failed before their implementation, and the shutdown test failed with the wait for sends removed. The restart, migration, unknown-position, and slow-sender tests passed on first run because the database-driven worker already covered them; they guard those behaviors. There is no website change, so the browser suites were not rerun.
 
 | Status | Check | Observed result |
 | --- | --- | --- |
@@ -335,6 +335,7 @@ Verified locally on Node.js 22 with isolated SQLite files and a scripted `PushSe
 | Pass | Expiry | A waiting delivery became `EXPIRED` without another send when the child returned inside, monitoring was turned off, or a saved area put the child inside. While the position was `Unknown` the delivery was retried and sent. One hour after the alert notification a still-failing delivery became `EXPIRED`. A send that finished after its alert closed was recorded `SENT`. |
 | Pass | Restart recovery | After the backend closed with a delivery waiting and a new backend opened the same database file, the delivery was sent at its scheduled time, or on the first run if it was already due. The alert keeps one notification and one delivery, and the resent push carried the same topic. |
 | Pass | Non-blocking sending | A report that opened an alert returned `204` while the push service had not answered. |
+| Pass | Shutdown | A send still waiting for the push service when the backend began shutting down finished 200 ms later and was recorded `SENT` before the database closed. |
 | Pass | Upgrade | A schema version 9 database upgraded to version 10. `SENT` and `FAILED` rows kept their status with one attempt, and a `PENDING` row was sent on the first run. |
 
 The worker covers every row in `notification_deliveries`, so SCRUM-23 GPS-loss warnings join it when they record deliveries there, as the [SCRUM-24 spec](../specs/scrum-24-notification-retry.md#gps-loss-warnings) describes. There is no manual real-delivery check; SCRUM-22 verified delivery through Firebase Cloud Messaging. [SCRUM-24](https://clms-ase.atlassian.net/browse/SCRUM-24) tracks acceptance.

@@ -720,7 +720,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
       );
 
       it.each([404, 410])(
-        'forgets a browser that the push service answers %i for',
+        'removes the subscription of a browser the push service answers %i for',
         async (status) => {
           configurePush();
           await startWithParents();
@@ -903,6 +903,35 @@ describe('Out-of-area browser notifications (e2e)', () => {
         });
         expect(deliveryStates()[0].status).toBe('PENDING');
         finishSending(201);
+      });
+
+      it('records a send still in progress when the backend shuts down', async () => {
+        configurePush();
+        await startWithParents();
+        const { send, finishSending } = holdSends();
+        await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
+        await monitorChildA();
+        await sendPosition('exit', 0).expect(204);
+        await vi.waitFor(() => {
+          expect(send).toHaveBeenCalledOnce();
+        });
+
+        const closing = app?.close();
+        app = undefined;
+        await pause(200);
+        finishSending(201);
+        await closing;
+
+        const closed = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
+        try {
+          expect(
+            closed
+              .prepare('SELECT status, attempts FROM notification_deliveries')
+              .all(),
+          ).toEqual([{ status: 'SENT', attempts: 1 }]);
+        } finally {
+          closed.close();
+        }
       });
     });
   });

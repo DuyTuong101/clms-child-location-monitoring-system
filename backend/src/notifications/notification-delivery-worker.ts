@@ -5,7 +5,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { SqliteDatabase } from '../database/sqlite-database.js';
-import { PushSender } from './push-sender.js';
+import { PushSender, type PushTarget } from './push-sender.js';
 import { WebPushSettings } from './web-push-settings.js';
 
 type DueDelivery = {
@@ -15,21 +15,30 @@ type DueDelivery = {
   lat: number;
   lon: number;
   reportedAt: number;
-  endpoint: string;
-  p256dh: string;
-  auth: string;
+  target: PushTarget;
   attempts: number;
 };
+
+type DueDeliveryRow = Omit<DueDelivery, 'target'> & PushTarget;
+
+type SendOutcome = 'SENT' | 'GONE' | 'RETRY' | 'FAILED';
 
 const runIntervalMs = 1000;
 const firstRetryDelayMs = 5000;
 const maxRetryDelayMs = 300_000;
 const retryWindowMs = 3_600_000;
 
-function isRetryable(status: number | undefined): boolean {
-  return (
-    status === undefined || status === 408 || status === 429 || status >= 500
-  );
+function sendOutcome(status: number | undefined): SendOutcome {
+  if (status === undefined || status === 408 || status === 429) {
+    return 'RETRY';
+  }
+  if (status >= 200 && status <= 299) {
+    return 'SENT';
+  }
+  if (status === 404 || status === 410) {
+    return 'GONE';
+  }
+  return status >= 500 ? 'RETRY' : 'FAILED';
 }
 
 function retryDelay(attempts: number): number {
@@ -72,7 +81,7 @@ export class NotificationDeliveryWorker
   private run(): void {
     this.expireStale();
     for (const delivery of this.dueDeliveries()) {
-      const key = `${delivery.alertId}\n${delivery.endpoint}`;
+      const key = `${delivery.alertId}\n${delivery.target.endpoint}`;
       if (!this.inProgress.has(key)) {
         this.inProgress.set(
           key,
@@ -87,10 +96,15 @@ export class NotificationDeliveryWorker
       this.database.connection
         .prepare(
           `UPDATE notification_deliveries SET status = 'EXPIRED'
-           WHERE status = 'PENDING' AND alert_id IN (
-             SELECT notification.alert_id FROM alert_notifications AS notification
-             LEFT JOIN child_open_geofence_alerts AS alert ON alert.id = notification.alert_id
-             WHERE alert.id IS NULL OR notification.created_at <= ?
+           WHERE status = 'PENDING' AND (
+             NOT EXISTS (
+               SELECT 1 FROM child_open_geofence_alerts AS alert
+               WHERE alert.id = notification_deliveries.alert_id
+             ) OR EXISTS (
+               SELECT 1 FROM alert_notifications AS notification
+               WHERE notification.alert_id = notification_deliveries.alert_id
+                 AND notification.created_at <= ?
+             )
            )`,
         )
         .run(Date.now() - retryWindowMs);
@@ -101,7 +115,7 @@ export class NotificationDeliveryWorker
 
   private dueDeliveries(): DueDelivery[] {
     try {
-      return this.database.connection
+      const rows = this.database.connection
         .prepare(
           `SELECT delivery.alert_id AS alertId, notification.child_profile_id AS childId,
                   profile.display_name AS childName, notification.lat, notification.lon,
@@ -114,7 +128,11 @@ export class NotificationDeliveryWorker
            WHERE delivery.status = 'PENDING' AND delivery.next_attempt_at <= ?
            ORDER BY delivery.next_attempt_at`,
         )
-        .all(Date.now()) as DueDelivery[];
+        .all(Date.now()) as DueDeliveryRow[];
+      return rows.map(({ endpoint, p256dh, auth, ...delivery }) => ({
+        ...delivery,
+        target: { endpoint, p256dh, auth },
+      }));
     } catch {
       this.logger.error('Pending push deliveries could not be read.');
       return [];
@@ -123,32 +141,33 @@ export class NotificationDeliveryWorker
 
   private async deliver(delivery: DueDelivery): Promise<void> {
     const status = await this.send(delivery);
+    const outcome = sendOutcome(status);
     const attempts = delivery.attempts + 1;
-    if (status !== undefined && status >= 200 && status <= 299) {
-      this.record(delivery, { status: 'SENT', attempts });
-      return;
+    if (outcome !== 'SENT') {
+      this.logger.warn(
+        `Push delivery for alert ${delivery.alertId} failed with status ${status ?? 'none'}.`,
+      );
     }
-    this.logger.warn(
-      `Push delivery for alert ${delivery.alertId} failed with status ${status ?? 'none'}.`,
-    );
-    if (status === 404 || status === 410) {
-      this.forget(delivery);
-    } else if (isRetryable(status)) {
-      this.record(delivery, {
-        status: 'PENDING',
-        attempts,
-        nextAttemptAt: Date.now() + retryDelay(attempts),
-      });
-    } else {
-      this.record(delivery, { status: 'FAILED', attempts });
+    switch (outcome) {
+      case 'GONE':
+        this.removeGoneSubscription(delivery);
+        return;
+      case 'RETRY':
+        this.record(delivery, {
+          status: 'PENDING',
+          attempts,
+          nextAttemptAt: Date.now() + retryDelay(attempts),
+        });
+        return;
+      default:
+        this.record(delivery, { status: outcome, attempts });
     }
   }
 
   private async send(delivery: DueDelivery): Promise<number | undefined> {
-    const { endpoint, p256dh, auth } = delivery;
     try {
       return await this.sender.send({
-        target: { endpoint, p256dh, auth },
+        target: delivery.target,
         topic: delivery.alertId.replaceAll('-', ''),
         payload: JSON.stringify({
           alertId: delivery.alertId,
@@ -164,11 +183,14 @@ export class NotificationDeliveryWorker
     }
   }
 
-  private forget({ alertId, endpoint }: DueDelivery): void {
+  private removeGoneSubscription({ alertId, target }: DueDelivery): void {
     try {
       this.database.connection
-        .prepare('DELETE FROM push_subscriptions WHERE endpoint = ?')
-        .run(endpoint);
+        .prepare(
+          `DELETE FROM push_subscriptions
+           WHERE endpoint = $endpoint AND p256dh = $p256dh AND auth = $auth`,
+        )
+        .run(target);
     } catch {
       this.logger.error(
         `The gone push subscription for alert ${alertId} could not be removed.`,
@@ -177,7 +199,7 @@ export class NotificationDeliveryWorker
   }
 
   private record(
-    { alertId, endpoint }: DueDelivery,
+    { alertId, target }: DueDelivery,
     outcome: {
       status: 'PENDING' | 'SENT' | 'FAILED';
       attempts: number;
@@ -197,7 +219,7 @@ export class NotificationDeliveryWorker
           nextAttemptAt: null,
           ...outcome,
           alertId,
-          endpoint,
+          endpoint: target.endpoint,
           now: Date.now(),
         });
     } catch {
