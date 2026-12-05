@@ -16,6 +16,7 @@ import {
   arduinoWebhookPath,
   isArduinoWebhookPath,
 } from './location/arduino-webhook-access.js';
+import { HEALTH_ROUTE } from './health/health.module.js';
 import { TooManyRequestsException } from './rate-limits/too-many-requests.exception.js';
 
 export const PARENT_AUTH_ROUTE = 'auth';
@@ -70,7 +71,7 @@ export function configureHttp(app: INestApplication): void {
     next();
   };
   app.use(arduinoWebhookPath, app.get(ArduinoWebhookAccess).requireToken);
-  app.use(parentApiPaths, disableCaching);
+  app.use([...parentApiPaths, `/${HEALTH_ROUTE}`], disableCaching);
   app.enableCsrfProtection();
   app.useGlobalFilters(new ApiExceptionFilter(app.getHttpAdapter()));
   app.useGlobalPipes(
