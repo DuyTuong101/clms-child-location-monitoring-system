@@ -341,3 +341,23 @@ Verified locally on Node.js 22 with isolated SQLite files and a scripted `PushSe
 | Pass | Upgrade | A schema version 10 database (after SCRUM-30) upgraded to version 11. `SENT` and `FAILED` rows kept their status with one attempt, and a `PENDING` row was sent on the first run. |
 
 The worker covers every row in `notification_deliveries`, so SCRUM-23 GPS-loss warnings join it when they record deliveries there, as the [SCRUM-24 spec](../specs/scrum-24-notification-retry.md#gps-loss-warnings) describes. There is no manual real-delivery check; SCRUM-22 verified delivery through Firebase Cloud Messaging. [SCRUM-24](https://clms-ase.atlassian.net/browse/SCRUM-24) tracks acceptance.
+
+## SCRUM-23 GPS loss warnings
+
+Verified locally on this branch against frontend branch `scrum-23-gps-stopped` with isolated SQLite files. Backend lint, typecheck, 57 unit tests, 186 HTTP E2E tests, and build passed. The E2E run included [14 GPS loss tests](../../backend/test/gps-loss-warnings.e2e-spec.ts), which start the backend and the watchdog on one database, control `Date`, and let the 250 ms sweep run on real timers. Deadline, interruption, snapshot, push, and health tests failed before their implementation. The activation, restart, and upgrade tests passed on first run because the general sweep and migration already covered them. Frontend lint, 35 unit tests, typecheck, and build passed, and the SCRUM-13 to SCRUM-23 browser suites passed.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Deadline without parent reads | With monitoring on and a report at Cloud time T, no warning existed at T + 5 s. After the clock passed T + 5 s, a warning row naming the child and T appeared within one second of real time, read from the database with no parent request. Later sweeps added none. |
+| Pass | Activation without a usable position | Turning monitoring on with no position, and with a position a minute old, stored a warning within one second, with a null or old last update. A watchdog started after reports had stopped opened the warning on its first sweep. |
+| Pass | One warning per interruption | Replayed, stale, and future reports left the warning open. A fresh report ended it in the same request, and the next interruption opened a new warning. Turning monitoring off ended it, and no warning opened while monitoring stayed off. |
+| Pass | Push | Each warning sent one `GPS_LOSS` push to each browser of the owning parent, none to the other parent, and none without push keys. A refused send was marked `FAILED`. Out-of-area pushes now carry `kind` `OUT_OF_AREA`. |
+| Pass | Snapshot and health | `monitoringWarning` followed the open warning for the owner, also in a geofence save response, and cleared when monitoring was turned off. `GET /health` reported `"watchdog":"stale"` before the first sweep and two seconds after the watchdog stopped, and `"running"` while it swept. |
+| Pass | Schema upgrade | A version 9 database with a sent alert delivery upgraded to version 10, kept the delivery, and then recorded warning deliveries. |
+| Pass | Profile and service worker in headless Chrome | After reports stopped, the profile showed “Location updates stopped” with the last update and start times, apart from the alert bar, beside `Unknown` and “Last known location”. It fit 390 px, cleared after a fresh report and after turning monitoring off, and hid when a refresh failed. A `GPS_LOSS` push showed a persistent notification naming the child and the last update, or “No location has been received.”, linked to the profile. |
+| Pass | Compiled processes | On port 3111 with a temporary database, `/health` reported `stale` with only the backend running and `running` after `npm run start:watchdog`. |
+| Pass | SCRUM-28 reliability | `npm run test:reliability` with seed 767359746 passed REL-1 with 10,000 of 10,000 and REL-2 with 4,759 of 4,759. |
+| Pending | SCRUM-29 latency | `npm run load:gps-latency` waits for `GET /`, which SCRUM-31 removed. Run it after the fix to its readiness check merges. |
+| Pending | Real delivery | A warning push through a real push service with the CLMS tab closed. |
+
+The watchdog sends warning pushes itself, so a stopped backend does not silence them. Retrying failed warning deliveries is SCRUM-24. See the [SCRUM-23 spec](../specs/scrum-23-gps-loss-warnings.md). [SCRUM-23](https://clms-ase.atlassian.net/browse/SCRUM-23) tracks acceptance.

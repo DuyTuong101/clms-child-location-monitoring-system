@@ -62,6 +62,7 @@ Migration 10 adds the warning records and generalizes **notification deliveries*
 
 - `monitoring_warnings`: ID, **child profile**, the Cloud time of the last position or null when none was ever accepted, the time opened, and the time ended or null. A partial unique index allows one open warning per **child profile**.
 - `notification_deliveries` is rebuilt so that each row names either an alert or a warning, never both, with one row per subscription for each. When push is configured, the warning's transaction stores one `PENDING` delivery for each of the owning parent's **push subscriptions** at that moment, as for alerts.
+- Once SCRUM-24's worker in the backend also retries warning deliveries, two processes can send the same row. Each sender then claims a `PENDING` delivery in the database, with a lease set in an immediate transaction, before sending it. The watchdog keeps sending, so a stopped backend does not silence warnings.
 - Whichever of SCRUM-23 and SCRUM-24 merges second renumbers its migration and folds the other's delivery changes into its rebuild. Its downgrade fixtures for the schema upgrade tests drop the newer tables.
 
 ### Push payload
@@ -113,4 +114,4 @@ Run the backend checks and the frontend lint, build, and smoke suites, then revi
 
 ## Further Notes
 
-[SCRUM-23](https://clms-ase.atlassian.net/browse/SCRUM-23) tracks acceptance. Planned on 2026-12-05. A phone that reports less often than every five seconds opens and ends a warning for each gap, and each opening sends a push, as the ticket requires.
+[SCRUM-23](https://clms-ase.atlassian.net/browse/SCRUM-23) tracks acceptance. Planned on 2026-12-05. A phone that reports less often than every five seconds opens and ends a warning for each gap, and each opening sends a push, as the ticket requires. The same happens when Cloud delivery is slow enough that accepted reports arrive close to five seconds old.
