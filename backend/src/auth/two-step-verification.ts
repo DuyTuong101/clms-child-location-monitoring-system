@@ -8,15 +8,12 @@ import {
   HttpCode,
   Ip,
   Post,
-  UnauthorizedException,
 } from '@nestjs/common';
 import {
-  CurrentSession,
   CurrentUser,
   MfaService,
   SessionService,
   SignInService,
-  type SessionRecord,
 } from '@nestjs/authentication';
 import { z } from 'zod';
 import { PARENT_AUTH_ROUTE } from '../configure-http.js';
@@ -69,21 +66,18 @@ export class TwoStepVerificationController {
   @HttpCode(200)
   async confirm(
     @CurrentUser('id') parentId: string,
-    @CurrentSession() current: SessionRecord,
     @Body({ schema: confirmationBody }) { code }: z.infer<typeof confirmationBody>,
   ): Promise<{ recoveryCodes: string[] }> {
     await this.refuseWhenEnabled(parentId);
-    const others = (await this.sessions.list(parentId)).filter(
-      ({ id }) => id !== current.id,
-    );
     if (!(await this.signIn.confirmMfa(parentId, code))) {
       throw new BadRequestException();
     }
-    const recoveryCodes = await this.mfa.generateRecoveryCodes(parentId);
-    for (const { id } of others) {
-      await this.sessions.revoke(id, { userId: parentId });
+    for (const { id, mfa } of await this.sessions.list(parentId)) {
+      if (mfa !== 'verified') {
+        await this.sessions.revoke(id, { userId: parentId });
+      }
     }
-    return { recoveryCodes };
+    return { recoveryCodes: await this.mfa.generateRecoveryCodes(parentId) };
   }
 
   @Delete()
@@ -98,17 +92,10 @@ export class TwoStepVerificationController {
     }
     const { email } = this.credentials.account(parentId);
     const attempt = this.attempts.reserve({ account: email, client });
-    const passwordMatches = await this.credentials
-      .verify({ email, password: input.password })
-      .then(
-        () => true,
-        (error: unknown) => {
-          if (error instanceof UnauthorizedException) {
-            return false;
-          }
-          throw error;
-        },
-      );
+    const passwordMatches = await this.credentials.matches({
+      email,
+      password: input.password,
+    });
     const codeMatches =
       passwordMatches &&
       ('code' in input
