@@ -292,3 +292,17 @@ Verified locally on Node.js 22.23.2 with isolated SQLite files. Backend lint, ty
 | Pending | Tunnel exposure | During the next live webhook run, check that `/health` through the tunnel returns `404`, as in step 7 of the [webhook runbook](../integrations/arduino-gps-webhook.md#run-the-live-demo-receiver-on-windows). The Caddyfile is unchanged and still matches only the webhook path. |
 
 See the [SCRUM-31 spec](../specs/scrum-31-service-health.md) for the availability and SR2(e) scope decisions. [SCRUM-31](https://clms-ase.atlassian.net/browse/SCRUM-31) tracks acceptance.
+
+## SCRUM-22 browser notifications and alert bar
+
+Verified frontend revision `a0a3cde64626f5fbfd27dbddbf8f9cc20830e618` against the compiled backend on this branch. Backend lint, typecheck, 57 unit tests, 172 HTTP E2E tests, and build passed. Frontend lint, 34 unit tests, typecheck, and build passed. The SCRUM-13 to SCRUM-22 browser suites passed.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Alert notifications at the HTTP boundary | Each out-of-area alert stored one alert notification and one delivery per browser of the owning parent in the alert's transaction. Repeated outside reports and `UNKNOWN` sent nothing more, a new episode sent again, and a refused or failing send was marked `FAILED` while the report still returned `204`. |
+| Pass | Push subscriptions | Only known push services were accepted, a parent kept at most ten browsers, a browser moved to the parent who registered it last and lost only its unsent deliveries, and registering without push keys returned `409`. |
+| Pass | Card and alert bar in headless Chrome | The card showed unavailable, off, on, and blocked states and fit 390 px. Turning off and signing out removed the browser on the server and in the browser. The alert bar showed on the overview and the profile, linked to the profile, hid after a failed read, and showed nothing to another parent. |
+| Pass | Real delivery in Chrome on Windows | On localhost ports 3107 and 5187 with a temporary database, fresh push keys, and a fictitious parent, notifications were turned on and the CLMS tab was closed. An outside report was sent through Firebase Cloud Messaging, marked `SENT`, and Chrome showed the notification. Clicking it opened the child profile. With outside reports continuing, the profile showed the alert bar. |
+| Pass | Sign out | Signing out before closing the tab removed the browser's subscription, so the next alert sent nothing to it. |
+
+The notification stays until dismissed because the service worker sets `requireInteraction`. Without fresh reports the result becomes `Unknown` after expiry and the alert bar hides, as the [SCRUM-22 spec](../specs/scrum-22-push-alerts.md) requires. [SCRUM-22](https://clms-ase.atlassian.net/browse/SCRUM-22) tracks acceptance.
