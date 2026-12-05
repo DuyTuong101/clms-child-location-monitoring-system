@@ -37,7 +37,7 @@ The parent website shows only what a parent needs. Screen codes, the course name
 
 - **Parent-facing rule.** The parent website shows only parent-facing information. Excluded details: screen codes (`S` followed by two digits), the course name or code and assignment wording, the word Arduino, device and Thing IDs, `localhost`, the server, and demo or demo-team wording. On rendered pages the word geofence is excluded too; the parent website says allowed area. Code, the API, and the glossary keep **geofence**.
 - **One excluded-details list.** A test-side module holds the excluded patterns. The unit scan and the smoke stage import it; the frontend agent instructions name the categories and point to it.
-- **Page chrome.** The page header drops its screen-code eyebrow and its code input. The app footer goes. The not-found page becomes a plain card with “Page not found” and “Back to overview”, without the `404` eyebrow or the “Page under development” pill.
+- **Page chrome.** The page header drops its screen-code eyebrow and its code input. The app footer goes. The not-found page becomes a plain heading “Page not found” above a card with “Back to overview”, without the `404` eyebrow or the “Page under development” pill.
 - **Unrouted code removed.** Delete the two-step verification screen, the alerts, devices, geofences, and tracking placeholders, the placeholder component, the mock dashboard card and its view model, the mock dataset, and the mock-only domain types. Keep the location and monitoring status types. The auth building blocks still used by sign-in and registration move to a module named for the form, without demo controls. The README drops the screen-code layout and the mock data section and lists the routed pages.
 - **Pairing card.** After pairing, the card lists “Status: Paired” and “Paired at” with the pairing time. Device and Thing IDs stay in the API response and are not rendered.
 - **Wording.** Behaviour, state, and polling stay as they are. Text changes:
@@ -47,7 +47,7 @@ The parent website shows only what a parent needs. Screen codes, the course name
   | Location status badge | “Inside allowed area”, “Outside allowed area”, “Unknown”; monitoring badges unchanged |
   | Banner | “{name} is outside the allowed area”, “Location when the alert started: {lat}, {lon}” |
   | Unknown note | “CLMS cannot confirm where your child is right now.” |
-  | Editor | “Create allowed area”, “Edit allowed area”, “No allowed area saved.”, “Saving replaces the saved allowed area.”, “Four-point area”, “Save allowed area”, “Allowed area saved.” |
+  | Editor | “Create allowed area”, “Edit allowed area”, “No allowed area saved.”, “Saving replaces the saved allowed area. Positions on the boundary count as inside.”, “Four-point area”, “Save allowed area”, “Allowed area saved.” |
   | Monitoring blocked | “Save an allowed area before turning monitoring on.” |
   | Rejected shape | “This allowed area cannot be saved. Use a radius greater than 0 meters, or four different points whose edges do not cross or touch. Points at the North or South Pole and edges that span half the globe are not allowed.” |
   | Map | Overlays “Saved allowed area” and “Draft allowed area”; map name and instructions say allowed area; “Fit location and allowed area” |
@@ -69,7 +69,7 @@ The parent website shows only what a parent needs. Screen codes, the course name
 
 Observe red before green for each slice. A good test asserts what the parent sees and what the source contains, not how components are built.
 
-- **Unit seam.** The frontend `node:test` suite reads every TypeScript source file, ignores import lines, and fails on any excluded pattern except geofence, which identifiers and API paths legitimately use. Prior art: the existing Demo 1 unit suite, which CI runs.
+- **Unit seam.** The frontend `node:test` suite reads every TypeScript source file and the HTML entry page, ignores import lines, and fails on any excluded pattern except geofence, which identifiers and API paths legitimately use. Prior art: the existing Demo 1 unit suite, which CI runs.
 - **Browser seam.** Add a SCRUM-18 smoke script on the shared harness. It visits sign-in, registration, the empty dashboard, the dashboard with a profile, and a paired child profile with a fresh report, a saved circle, monitoring on, and an outside banner. On each page it collects the visible text, the document title, and every `aria-label`, `title`, and `alt` value, and fails on any excluded pattern, including geofence and the test's own device and Thing IDs. It also checks that the pairing card shows “Paired”. Prior art: the SCRUM-14 and SCRUM-16 smoke scripts.
 - **Existing suites.** The SCRUM-13 to SCRUM-17 smoke scripts change only selectors and expected strings that this spec renames; every behavioural assertion stays. The SCRUM-14 assertions that the device and Thing IDs appear invert to assert their absence.
 
