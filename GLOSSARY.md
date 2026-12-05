@@ -79,3 +79,15 @@ The record that an **out-of-area alert** must be pushed to the parent who owns t
 **Notification delivery**
 
 The sending of one **alert notification** to one **push subscription**, and whether it was sent.
+
+**Two-step verification**
+
+A parent's optional setting that requires an **authenticator code** or a **recovery code** after the password at every sign-in.
+
+**Authenticator code**
+
+The six-digit code that the parent's authenticator app shows and that changes every 30 seconds.
+
+**Recovery code**
+
+A single-use code, shown to the parent once when **two-step verification** is turned on, that replaces one **authenticator code**.
