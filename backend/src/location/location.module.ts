@@ -6,6 +6,7 @@ import {
   Get,
   HttpCode,
   Injectable,
+  Logger,
   Module,
   NotFoundException,
   Param,
@@ -22,7 +23,12 @@ import {
   ARDUINO_WEBHOOK_ROUTE,
   ArduinoWebhookAccess,
 } from './arduino-webhook-access.js';
-import { isUsableGpsTime, reportedPosition } from './gps-position.js';
+import { impliedJumpSpeed } from './gps-jump.js';
+import {
+  type GpsPosition,
+  isUsableGpsTime,
+  reportedPosition,
+} from './gps-position.js';
 import { gpsReport, type GpsReport } from './gps-report.js';
 
 type ChildLocation = {
@@ -36,11 +42,13 @@ type ChildLocation = {
 );
 type OwnedChild = { parentId: string; childId: string };
 type LocationRow =
-  | { lat: null; lon: null; updated_at: null }
-  | { lat: number; lon: number; updated_at: number };
+  | { lat: null; lon: null; updated_at: null; suspect: null }
+  | { lat: number; lon: number; updated_at: number; suspect: 0 | 1 };
 
 @Injectable()
 class ChildLocations {
+  private readonly logger = new Logger(ChildLocations.name);
+
   constructor(
     private readonly database: SqliteDatabase,
     private readonly geofences: ChildGeofences,
@@ -80,18 +88,37 @@ class ChildLocations {
         return true;
       }
 
-      const update = connection
+      const anchor = connection
         .prepare(
-          `INSERT INTO child_latest_locations (child_profile_id, lat, lon, updated_at)
-           VALUES (?, ?, ?, ?)
+          `SELECT lat, lon, updated_at AS updatedAt FROM child_latest_locations WHERE child_profile_id = ?`,
+        )
+        .get(pairing.childId) as GpsPosition | undefined;
+      if (anchor && updatedAt <= anchor.updatedAt) {
+        return false;
+      }
+      const jumpSpeed = anchor && impliedJumpSpeed(anchor, position);
+      if (jumpSpeed !== undefined) {
+        connection
+          .prepare(
+            `UPDATE child_latest_locations SET suspect = 1 WHERE child_profile_id = ?`,
+          )
+          .run(pairing.childId);
+        this.geofences.holdForGpsJump(pairing.childId);
+        this.logger.warn(
+          `GPS jump rejected for child ${pairing.childId}: implied speed ${Math.round(jumpSpeed)} m/s.`,
+        );
+        return false;
+      }
+
+      connection
+        .prepare(
+          `INSERT INTO child_latest_locations (child_profile_id, lat, lon, updated_at, suspect)
+           VALUES (?, ?, ?, ?, 0)
            ON CONFLICT (child_profile_id) DO UPDATE SET
-             lat = excluded.lat, lon = excluded.lon, updated_at = excluded.updated_at
-           WHERE excluded.updated_at > child_latest_locations.updated_at`,
+             lat = excluded.lat, lon = excluded.lon, updated_at = excluded.updated_at, suspect = 0`,
         )
         .run(pairing.childId, lat, lon, updatedAt);
-      if (update.changes !== 0) {
-        this.geofences.evaluateAcceptedPosition(pairing.childId, position);
-      }
+      this.geofences.evaluateAcceptedPosition(pairing.childId, position);
       return false;
     });
     if (rejectForAge) {
@@ -103,7 +130,7 @@ class ChildLocations {
     const row = this.database.connection
       .prepare(
         `
-        SELECT position.lat, position.lon, position.updated_at
+        SELECT position.lat, position.lon, position.updated_at, position.suspect
         FROM child_profiles AS profile
         LEFT JOIN child_latest_locations AS position ON position.child_profile_id = profile.id
         WHERE profile.id = $childId AND profile.parent_id = $parentId
@@ -113,7 +140,7 @@ class ChildLocations {
     if (!row) {
       throw new NotFoundException();
     }
-    const { lat, lon, updated_at: updatedAt } = row;
+    const { lat, lon, updated_at: updatedAt, suspect } = row;
     if (updatedAt === null) {
       return {
         childId: owner.childId,
@@ -124,9 +151,10 @@ class ChildLocations {
     return {
       childId: owner.childId,
       location: reportedPosition({ lat, lon, updatedAt }),
-      locationStatus: isUsableGpsTime(updatedAt, Date.now())
-        ? 'FRESH'
-        : 'LAST_KNOWN',
+      locationStatus:
+        suspect === 0 && isUsableGpsTime(updatedAt, Date.now())
+          ? 'FRESH'
+          : 'LAST_KNOWN',
     };
   }
 }

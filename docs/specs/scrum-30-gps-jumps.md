@@ -39,12 +39,12 @@ Compare each new fix with the last accepted fix. A **GPS jump** is a fix that wo
 
 ## Testing Decisions
 
-Test at the HTTP boundary, through the webhook and the owner's location and geofence routes, with controlled clocks and isolated SQLite databases. Extend the [GPS ingestion](../../backend/test/arduino-location.e2e-spec.ts) and [geofence](../../backend/test/circular-geofence.e2e-spec.ts) suites. Observe red before green for each slice.
+Test at the HTTP boundary, through the webhook and the owner's location and geofence routes, with controlled clocks and isolated SQLite databases. A [GPS jump suite](../../backend/test/gps-jumps.e2e-spec.ts) follows the [geofence suite](../../backend/test/circular-geofence.e2e-spec.ts) pattern. Observe red before green for each slice.
 
 1. A jump while monitoring is on: the webhook answers `204`, location is `LAST_KNOWN` with the previous point, the result is `UNKNOWN`, and no alert opens. Cover a jump from an `INSIDE` state and a jump that would land outside.
 2. Normal movement: walking and highway-speed sequences, a sub-second move under 50 m, and the first fix after pairing are accepted unchanged.
 3. Recovery: a fix plausible from the anchor restores `INSIDE` or `OUTSIDE`; a fix more than five seconds after the anchor is accepted unchecked; an open outside episode keeps its alert ID through a jump. Turning monitoring on and changing the geofence during a suspect period both give `UNKNOWN`.
-4. Regression: `npm run test:reliability` (cases six seconds apart, so every anchor is older than T_FRESH) and `npm run load:gps-latency` both pass. Existing suites whose consecutive fixes are far apart in time-compressed tests change their data deliberately.
+4. Regression: `npm run test:reliability` (cases six seconds apart, so every anchor is older than T_FRESH) and `npm run load:gps-latency` both pass. Existing suites whose consecutive fixes are far apart in time-compressed tests change their data deliberately: the geofence suite shrinks its geometry a hundredfold and spaces its classification table six seconds apart, and the other suites move their points closer together. Schema downgrade fixtures also drop the new column.
 
 Run backend lint, typecheck, unit, HTTP E2E, and build. Record observed results in the [acceptance checklist](../acceptance/clms-demo-1.md).
 

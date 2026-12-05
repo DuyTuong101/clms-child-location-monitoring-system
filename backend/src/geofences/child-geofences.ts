@@ -318,10 +318,18 @@ export class ChildGeofences {
     }
   }
 
+  holdForGpsJump(childId: string): void {
+    this.database.connection
+      .prepare(
+        `UPDATE child_geofences SET result = 'UNKNOWN' WHERE child_profile_id = ? AND result IS NOT NULL`,
+      )
+      .run(childId);
+  }
+
   private usablePosition(childId: string): GpsPosition | undefined {
     const position = this.database.connection
       .prepare(
-        `SELECT lat, lon, updated_at AS updatedAt FROM child_latest_locations WHERE child_profile_id = ?`,
+        `SELECT lat, lon, updated_at AS updatedAt FROM child_latest_locations WHERE child_profile_id = ? AND suspect = 0`,
       )
       .get(childId) as GpsPosition | undefined;
     return position && isUsableGpsTime(position.updatedAt, Date.now())

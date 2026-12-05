@@ -294,7 +294,7 @@ describe('Rate limits (e2e)', () => {
       for (let second = 0; second < 120; second += 1) {
         const at = start + second * 1_000;
         vi.setSystemTime(at);
-        await sendReport(reportAt(at, 10 + second / 1_000)).expect(204, '');
+        await sendReport(reportAt(at, 10 + second / 10_000)).expect(204, '');
         const { body } = await client()
           .get(`/children/${childA}/location`)
           .set('Cookie', cookieA)

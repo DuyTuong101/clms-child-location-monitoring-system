@@ -293,7 +293,8 @@ describe('Audit records (e2e)', () => {
     await app.close();
     const database = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      database.exec(`DROP TABLE notification_deliveries;
+      database.exec(`ALTER TABLE child_latest_locations DROP COLUMN suspect;
+                     DROP TABLE notification_deliveries;
                      DROP TABLE alert_notifications;
                      DROP TABLE push_subscriptions;
                      DROP TABLE audit_records;
