@@ -281,7 +281,7 @@ CLMS pins frontend `daa57496842c82ffd8afcde78e78d5bb772edad4`, the merge of PR #
 
 ## SCRUM-31 service health
 
-Verified locally on Node.js 22.23.2 with isolated SQLite files. Backend lint, typecheck, 57 unit tests, 130 HTTP E2E tests, and build passed. After rebasing onto SCRUM-29 (`b75af4e`), they passed again with 134 HTTP E2E tests. The E2E run included [7 health tests](../../backend/test/service-health.e2e-spec.ts). Each behavior test failed before its implementation. The parent-limit test passes without the parent skip because public routes do not resolve the session, so it guards against a change there. Removing the placeholder route removed its unit and E2E tests. A compiled-API smoke test used port 3110.
+Verified locally on Node.js 22.23.2 with isolated SQLite files. Backend lint, typecheck, 57 unit tests, 130 HTTP E2E tests, and build passed. After rebasing onto SCRUM-20 and SCRUM-21 (`412e58b`), they passed again with 140 HTTP E2E tests. The E2E run included [7 health tests](../../backend/test/service-health.e2e-spec.ts). Each behavior test failed before its implementation. The parent-limit test passes without the parent skip because public routes do not resolve the session, so it guards against a change there. Removing the placeholder route removed its unit and E2E tests. A compiled-API smoke test used port 3110.
 
 | Status | Check | Observed result |
 | --- | --- | --- |
