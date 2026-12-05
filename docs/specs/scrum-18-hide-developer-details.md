@@ -1,6 +1,6 @@
 # SCRUM-18 hide developer details from the parent website
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 
@@ -94,4 +94,4 @@ After all slices are green, run the frontend lint, unit tests, build, and all sm
 
 ## Further Notes
 
-Deliver in order: this spec, a CLMS-FE pull request, then a CLMS pull request that pins the merged frontend revision. SCRUM-19 starts from the merged frontend. The [SCRUM-18 issue](https://clms-ase.atlassian.net/browse/SCRUM-18) tracks acceptance.
+Deliver in order: this spec, a CLMS-FE pull request, then a CLMS pull request that pins the merged frontend revision. SCRUM-19 starts from the merged frontend. Frontend work landed in [CLMS-FE PR #15](https://github.com/giabao182/CLMS-FE/pull/15), merged at `ee2d7d3`, and CLMS pins that revision. The [SCRUM-18 issue](https://clms-ase.atlassian.net/browse/SCRUM-18) tracks acceptance.
