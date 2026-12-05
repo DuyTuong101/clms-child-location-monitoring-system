@@ -33,24 +33,18 @@ export class MonitoringWatchdog
   }
 
   private sweep(): void {
-    let queued: string[];
     try {
-      queued = this.database.transaction(() => {
+      this.database.transaction(() => {
         const now = Date.now();
-        const opened = this.openWarnings(now);
+        this.openWarnings(now);
         recordHeartbeat(this.database.connection, now);
-        return opened;
       });
     } catch {
       this.logger.error('The monitoring watchdog sweep failed.');
-      return;
-    }
-    for (const warningId of queued) {
-      void this.notifications.dispatch(warningId);
     }
   }
 
-  private openWarnings(now: number): string[] {
+  private openWarnings(now: number): void {
     const { connection } = this.database;
     const children = connection
       .prepare(
@@ -68,17 +62,13 @@ export class MonitoringWatchdog
       `INSERT INTO monitoring_warnings (id, child_profile_id, last_position_at, opened_at)
        VALUES (?, ?, ?, ?)`,
     );
-    const queued: string[] = [];
     for (const { childId, lastPositionAt } of children) {
       if (lastPositionAt !== null && isUsableGpsTime(lastPositionAt, now)) {
         continue;
       }
       const warningId = randomUUID();
       open.run(warningId, childId, lastPositionAt, now);
-      if (this.notifications.record(warningId, childId)) {
-        queued.push(warningId);
-      }
+      this.notifications.record(warningId, childId);
     }
-    return queued;
   }
 }

@@ -33,7 +33,7 @@ A separate watchdog process checks the age of every monitored child's latest pos
 19. As a parent, I want only my own children's warnings so that another parent's warnings never reach me.
 20. As a parent, I want the warning to keep working when the main backend is down so that a crashed server does not silence the loss.
 21. As a parent, I want warnings created after a restart for children whose reports stopped meanwhile so that downtime does not drop warnings.
-22. As an operator, I want each warning stored before it is sent, with its outcome per browser, so that SCRUM-24 can retry failures without sending twice.
+22. As an operator, I want each warning stored before it is sent, with its outcome per browser, so that failed sends are retried without sending twice.
 23. As an operator, I want the health check to report whether the watchdog is running so that I notice a stopped watchdog before the demo.
 24. As an operator, I want the watchdog to use the same database and push keys as the backend so that I start it with one extra command.
 25. As a reviewer, I want SR1 results recorded in the Demo 1 traceability table so that the safety requirement has evidence.
@@ -47,7 +47,7 @@ A separate watchdog process checks the age of every monitored child's latest pos
 - Only a missing or stale position opens a warning. `UNKNOWN` from **checker disagreement** ([SCRUM-27](scrum-27-geofence-cross-check.md)) or from a rejected GPS jump (SCRUM-30) belongs to SR2 and opens none.
 - Turning monitoring on without a usable position opens the warning in the next sweep, inside the one-second deadline.
 - At the end of each sweep the watchdog records a heartbeat time in the database.
-- After the transaction commits, the watchdog sends each `PENDING` delivery of the new warnings once, and marks it `SENT` on a `2xx` response or `FAILED` otherwise. A delivery whose warning has already ended is not sent.
+- The watchdog also runs the [SCRUM-24 delivery worker](scrum-24-notification-retry.md#retry-worker). It wakes the worker after the sweep's transaction commits, so it sends the new warning's deliveries at once and retries them while the backend is stopped.
 
 ### Ending a warning
 
@@ -58,12 +58,12 @@ A separate watchdog process checks the age of every monitored child's latest pos
 
 ### Storage
 
-Migration 10 adds the warning records and generalizes **notification deliveries**, so one outbox holds both kinds for SCRUM-24's retry worker.
+Migration 12 adds the warning records and generalizes **notification deliveries**, so one outbox holds both kinds for the SCRUM-24 delivery worker.
 
 - `monitoring_warnings`: ID, **child profile**, the Cloud time of the last position or null when none was ever accepted, the time opened, and the time ended or null. A partial unique index allows one open warning per **child profile**.
 - `notification_deliveries` is rebuilt so that each row names either an alert or a warning, never both, with one row per subscription for each. When push is configured, the warning's transaction stores one `PENDING` delivery for each of the owning parent's **push subscriptions** at that moment, as for alerts.
-- Once SCRUM-24's worker in the backend also retries warning deliveries, two processes can send the same row. Each sender then claims a `PENDING` delivery in the database, with a lease set in an immediate transaction, before sending it. The watchdog keeps sending, so a stopped backend does not silence warnings.
-- Whichever of SCRUM-23 and SCRUM-24 merges second renumbers its migration and folds the other's delivery changes into its rebuild. Its downgrade fixtures for the schema upgrade tests drop the newer tables.
+- The backend and the watchdog both send from this table. Each claims a delivery in the database before sending it, so a delivery is sent by one process at a time. The [SCRUM-24 delivery states](scrum-24-notification-retry.md#delivery-states) define retries and expiry for both kinds.
+- The rebuild keeps the SCRUM-24 attempt count, next attempt time, and `EXPIRED` state, and adds the claim lease. Downgrade fixtures for older schema upgrade tests drop the warning tables.
 
 ### Push payload
 
@@ -94,10 +94,11 @@ Test behavior at the HTTP boundary and in the browser. Observe red before green 
    - Activation without a position, and with a stale one: a warning with a null or stale last update time appears within one second.
    - One warning per interruption: further sweeps add none, a fresh report ends it, a rejected, replayed, or older report does not, and the next interruption opens a new warning.
    - Monitoring off ends the warning, and no warning opens while monitoring is off.
-   - Push: one `GPS_LOSS` payload per subscription of the owning parent, none for the other parent, none without push configuration, and `FAILED` when the stub fails.
+   - Push: one `GPS_LOSS` payload per subscription of the owning parent, none for the other parent, none without push configuration, and `FAILED` on a permanent refusal.
+   - Retry: a refused send is retried from the watchdog while the backend is stopped, a waiting delivery expires when reporting resumes and an hour after the warning opened, and a slow send with both processes running is sent once per subscription.
    - Snapshot: `monitoringWarning` follows the open warning for the owner only, including in write responses.
    - Health: `watchdog` is `stale` before the watchdog starts and `running` after a sweep.
-   - Migration: an upgrade from schema version 9 reaches 10 and keeps existing deliveries.
+   - Migration: an upgrade from schema version 11 reaches 12 and keeps existing deliveries with their attempts.
    - Restart: a watchdog started after reports stopped opens the warning on its first sweep.
 2. **Browser smoke** `tests/smoke-scrum-23.mjs` in CLMS-FE, on the shared `demo-browser` harness, which also starts the compiled watchdog. With real time it sends one report, turns monitoring on, waits for reports to stop, and checks the profile notice and its removal after a fresh report. A push delivered to the service worker through the DevTools protocol produces the expected warning notification. The SCRUM-16 and SCRUM-22 suites keep passing.
 
@@ -105,7 +106,6 @@ Run the backend checks and the frontend lint, build, and smoke suites, then revi
 
 ## Out of Scope
 
-- Retrying failed warning deliveries, recovery after restart, and expiring a delivery when its warning ends (SCRUM-24).
 - Watching delivery progress and a fallback notification channel from SR1(c).
 - Warnings for SR2 causes: **checker disagreement**, rejected GPS jumps, and invalid reports.
 - Showing warnings in the alert bar, on the children overview, or in a warning history.

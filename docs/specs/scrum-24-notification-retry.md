@@ -40,26 +40,27 @@ A **notification delivery** has one of four states. The database row is the sing
 | `PENDING` | Not yet accepted by the push service. Has an attempt count and the time of its next attempt. | Sent when due. |
 | `SENT` | The push service answered `2xx`. | Final. |
 | `FAILED` | The push service answered a permanent error. | Final. |
-| `EXPIRED` | The **out-of-area alert** closed, or one hour passed since the **alert notification** was created, before the push service accepted it. | Final. |
+| `EXPIRED` | The **out-of-area alert** closed or the **monitoring interruption** ended, or one hour passed since the **alert notification** or **monitoring interruption warning** was created, before the push service accepted it. | Final. |
 
 - A new delivery starts `PENDING` with zero attempts and is due at once.
 - An attempt answered `2xx` becomes `SENT`. A send that finishes after its delivery expired still records `SENT`, because the parent received it.
 - An attempt answered `404` or `410` deletes the **push subscription**, which deletes all its deliveries, unless the browser registered the same endpoint again with new keys during the attempt. The parent's other subscriptions are untouched.
 - An attempt answered `408`, `429`, or `5xx`, a request timeout, or a network error stays `PENDING`. The delay after attempt *n* is `min(5 s × 2^(n−1), 300 s)`: 5, 10, 20, 40, 80, 160 s, then every 300 s.
 - Any other answer, such as `400`, `401`, `403`, or `413`, becomes `FAILED`.
-- A `PENDING` delivery becomes `EXPIRED` as soon as its **out-of-area alert** no longer exists or one hour has passed since its **alert notification** was created. An alert keeps existing through `UNKNOWN`, so deliveries keep retrying then.
+- A `PENDING` alert delivery becomes `EXPIRED` as soon as its **out-of-area alert** no longer exists or one hour has passed since its **alert notification** was created. An alert keeps existing through `UNKNOWN`, so deliveries keep retrying then.
+- A `PENDING` warning delivery becomes `EXPIRED` as soon as its **monitoring interruption** ends or one hour has passed since its **monitoring interruption warning** opened.
 - Registering a subscription for another parent still drops its `PENDING` deliveries, as in SCRUM-22.
 
 ### Retry worker
 
 - Without push keys there is nothing to send, and the worker does not run.
-- One worker per backend process runs every second and on a new alert, right after the alert's transaction commits. Each run first expires `PENDING` deliveries whose alert closed or whose hour has passed, then sends every due `PENDING` delivery that is not already in progress.
-- The worker marks a delivery as in progress in memory before sending and records the outcome afterwards. One backend process owns each database, so in-memory claims are enough.
+- The backend and the [SCRUM-23 watchdog](scrum-23-gps-loss-warnings.md#watchdog-process) each run one worker on the same database. A worker runs every second and right after a transaction that records a new alert or warning commits. Each run first expires stale `PENDING` deliveries, then sends every due `PENDING` delivery that no worker has claimed.
+- Before sending, a worker claims the delivery: in an immediate transaction it sets `claimed_until` to one minute ahead on a due `PENDING` row whose lease is empty or past, and sends only when that update changed the row. Recording the outcome clears the lease. A worker that stops mid-send leaves a lease that lapses after a minute, so another worker retries it. The lease exceeds the 10 s request timeout, so a live send is never sent twice.
 - After a restart every `PENDING` delivery that is due is sent on the first run. Deliveries that are backing off wait for their scheduled time.
-- Delivery is at least once. A crash after the push service accepted a send but before `SENT` was recorded sends it again after the restart. Each push carries the alert ID without hyphens as its Web Push `Topic`, so the push service replaces an undelivered copy, and the service worker already sets the notification `tag` to the alert ID, so the browser replaces a shown copy. No new **alert notification** or delivery row is ever created by a retry.
+- Delivery is at least once. A crash after the push service accepted a send but before `SENT` was recorded sends it again after the restart. Each push carries the alert or warning ID without hyphens as its Web Push `Topic`, so the push service replaces an undelivered copy, and the service worker sets the notification `tag` to the same ID, so the browser replaces a shown copy. No new **alert notification**, warning, or delivery row is ever created by a retry.
 - Each send keeps the SCRUM-22 message: TTL 3,600 s, urgency `high`, a 10 s request timeout, and the child's display name at sending time.
 - Sending never blocks a webhook or parent API response. Shutdown stops the timer and waits for sends in progress.
-- Failures are logged with the alert ID and HTTP status only.
+- Failures are logged with the alert or warning ID and HTTP status only.
 
 ### Schema
 
@@ -67,12 +68,7 @@ Migration 11 rebuilds `notification_deliveries` with an attempt count, the next 
 
 ### GPS-loss warnings
 
-[SCRUM-23](https://clms-ase.atlassian.net/browse/SCRUM-23) records GPS-loss warning deliveries in the same table, and its separate watchdog process sends them, so a stopped backend cannot silence a warning. Until both tickets are merged, the backend worker sends only out-of-area alert deliveries and the watchdog sends only warning deliveries. Whichever of the two merges second:
-
-- renumbers its migration and adds a nullable `claimed_until` lease column to `notification_deliveries`;
-- replaces the worker's in-memory claim with a shared database claim: inside `BEGIN IMMEDIATE`, set `claimed_until` on a `PENDING` row whose lease is empty or past, send only when that update changed the row, and clear the lease with the outcome;
-- lets both senders retry warning deliveries with the same claim, and expires a warning delivery once its warning has `resolved_at` set or one hour has passed, and limits the closed-alert expiry check to alert deliveries, since a warning delivery has no `alert_id`;
-- adds the HTTP E2E test for warning retry.
+[SCRUM-23](scrum-23-gps-loss-warnings.md) records GPS-loss warning deliveries in the same table. Migration 12 adds the `claimed_until` lease column with them. The worker sends and retries warning deliveries exactly like alert deliveries, with the `GPS_LOSS` payload, and the watchdog's worker keeps them going while the backend is stopped.
 
 ### Website
 

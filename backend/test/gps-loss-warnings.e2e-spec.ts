@@ -86,10 +86,13 @@ function pause(ms: number) {
 class StubPushSender extends PushSender {
   readonly sent: PushMessage[] = [];
   status = 201;
+  delayMs = 0;
 
-  send(message: PushMessage): Promise<number> {
+  async send(message: PushMessage): Promise<number> {
     this.sent.push(message);
-    return Promise.resolve(this.status);
+    const { status } = this;
+    await pause(this.delayMs);
+    return status;
   }
 }
 
@@ -110,10 +113,11 @@ describe('GPS loss warnings (e2e)', () => {
   }
 
   function database() {
-    if (!app) {
-      throw new Error('The app is not running.');
+    const context = app ?? watchdog;
+    if (!context) {
+      throw new Error('Neither the app nor the watchdog is running.');
     }
-    return app.get(SqliteDatabase);
+    return context.get(SqliteDatabase);
   }
 
   async function startApp() {
@@ -170,20 +174,25 @@ describe('GPS loss warnings (e2e)', () => {
   function warningDeliveries() {
     return database()
       .connection.prepare(
-        `SELECT warning_id AS warningId, endpoint, status FROM notification_deliveries
+        `SELECT warning_id AS warningId, endpoint, status, attempts FROM notification_deliveries
          WHERE warning_id IS NOT NULL ORDER BY rowid`,
       )
-      .all() as Array<{ warningId: string; endpoint: string; status: string }>;
+      .all() as Array<{
+      warningId: string;
+      endpoint: string;
+      status: string;
+      attempts: number;
+    }>;
   }
 
-  async function settledDeliveries(count: number) {
+  async function settledDeliveries(count: number, timeout = 2_000) {
     await vi.waitFor(
       () => {
         const rows = warningDeliveries();
         expect(rows).toHaveLength(count);
         expect(rows.every(({ status }) => status !== 'PENDING')).toBe(true);
       },
-      { timeout: 2_000 },
+      { timeout },
     );
     return warningDeliveries();
   }
@@ -453,7 +462,7 @@ describe('GPS loss warnings (e2e)', () => {
     });
   });
 
-  describe('push', () => {
+  describe('push', { timeout: 20_000 }, () => {
     async function interruptChildA() {
       await monitorWithReportAt(0);
       await startWatchdog();
@@ -472,8 +481,18 @@ describe('GPS loss warnings (e2e)', () => {
       const warning = await interruptChildA();
       const rows = await settledDeliveries(2);
       expect(rows).toEqual([
-        { warningId: warning.id, endpoint: fcmEndpoint('a-1'), status: 'SENT' },
-        { warningId: warning.id, endpoint: fcmEndpoint('a-2'), status: 'SENT' },
+        {
+          warningId: warning.id,
+          endpoint: fcmEndpoint('a-1'),
+          status: 'SENT',
+          attempts: 1,
+        },
+        {
+          warningId: warning.id,
+          endpoint: fcmEndpoint('a-2'),
+          status: 'SENT',
+          attempts: 1,
+        },
       ]);
       expect(sender.sent.map(({ target }) => target.endpoint).sort()).toEqual([
         fcmEndpoint('a-1'),
@@ -516,7 +535,7 @@ describe('GPS loss warnings (e2e)', () => {
       configurePush();
       await startWithParents();
       await subscribe(fcmEndpoint('a-1'), cookieA);
-      sender.status = 500;
+      sender.status = 400;
 
       const warning = await interruptChildA();
       expect(await settledDeliveries(1)).toEqual([
@@ -524,8 +543,97 @@ describe('GPS loss warnings (e2e)', () => {
           warningId: warning.id,
           endpoint: fcmEndpoint('a-1'),
           status: 'FAILED',
+          attempts: 1,
         },
       ]);
+    });
+
+    async function failFirstWarningPush() {
+      configurePush();
+      await startWithParents();
+      await subscribe(fcmEndpoint('a-1'), cookieA);
+      sender.status = 503;
+      const warning = await interruptChildA();
+      await vi.waitFor(() => expect(sender.sent).toHaveLength(1), {
+        timeout: 2_000,
+      });
+      await vi.waitFor(() =>
+        expect(warningDeliveries()).toEqual([
+          {
+            warningId: warning.id,
+            endpoint: fcmEndpoint('a-1'),
+            status: 'PENDING',
+            attempts: 1,
+          },
+        ]),
+      );
+      sender.status = 201;
+      return warning;
+    }
+
+    it('retries a refused warning push from the watchdog while the backend is stopped', async () => {
+      const warning = await failFirstWarningPush();
+      await app?.close();
+      app = undefined;
+
+      await pause(1_500);
+      expect(sender.sent).toHaveLength(1);
+
+      vi.setSystemTime(warning.openedAt + 5_000);
+      expect(await settledDeliveries(1, 3_000)).toEqual([
+        {
+          warningId: warning.id,
+          endpoint: fcmEndpoint('a-1'),
+          status: 'SENT',
+          attempts: 2,
+        },
+      ]);
+      expect(sender.sent).toHaveLength(2);
+      expect(sender.sent[1]).toEqual(sender.sent[0]);
+    });
+
+    it('expires a waiting warning push when reporting resumes', async () => {
+      const warning = await failFirstWarningPush();
+
+      await sendPosition('fresh', 5_900).expect(204);
+      expect(await settledDeliveries(1, 3_000)).toMatchObject([
+        { status: 'EXPIRED', attempts: 1 },
+      ]);
+      vi.setSystemTime(warning.openedAt + 4_900);
+      await sendPosition('fresher', 10_800).expect(204);
+      vi.setSystemTime(warning.openedAt + 5_000);
+      await pause(1_500);
+      expect(warnings()).toHaveLength(1);
+      expect(sender.sent).toHaveLength(1);
+    });
+
+    it('expires a warning push still failing an hour after the warning opened', async () => {
+      const warning = await failFirstWarningPush();
+      sender.status = 503;
+
+      vi.setSystemTime(warning.openedAt + 3_600_000);
+      expect(await settledDeliveries(1, 3_000)).toMatchObject([
+        { status: 'EXPIRED' },
+      ]);
+      await pause(1_500);
+      expect(warnings()).toHaveLength(1);
+      expect(sender.sent).toHaveLength(1);
+    });
+
+    it('sends each warning push once while the backend and the watchdog both deliver', async () => {
+      configurePush();
+      await startWithParents();
+      await subscribe(fcmEndpoint('a-1'), cookieA);
+      await subscribe(fcmEndpoint('a-2'), cookieA);
+      sender.delayMs = 2_500;
+
+      await interruptChildA();
+      expect(await settledDeliveries(2, 5_000)).toMatchObject([
+        { status: 'SENT', attempts: 1 },
+        { status: 'SENT', attempts: 1 },
+      ]);
+      await pause(1_500);
+      expect(sender.sent).toHaveLength(2);
     });
 
     it('records the warning without sending when push is not configured', async () => {
@@ -562,7 +670,7 @@ describe('GPS loss warnings (e2e)', () => {
     });
   });
 
-  it('upgrades a schema version 9 database and keeps its deliveries', async () => {
+  it('upgrades a schema version 11 database and keeps its deliveries', async () => {
     configurePush();
     await startWithParents();
     await subscribe(fcmEndpoint('a-1'), cookieA);
@@ -584,36 +692,48 @@ describe('GPS loss warnings (e2e)', () => {
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'), {
       enableForeignKeyConstraints: false,
     });
-    downgraded.exec(`CREATE TABLE notification_deliveries_v9 (
+    downgraded.exec(`CREATE TABLE notification_deliveries_v11 (
                        alert_id TEXT NOT NULL REFERENCES alert_notifications (alert_id) ON DELETE CASCADE,
                        endpoint TEXT NOT NULL REFERENCES push_subscriptions (endpoint) ON DELETE CASCADE,
-                       status TEXT NOT NULL CHECK (status IN ('PENDING', 'SENT', 'FAILED')),
+                       status TEXT NOT NULL CHECK (status IN ('PENDING', 'SENT', 'FAILED', 'EXPIRED')),
+                       attempts INTEGER NOT NULL CHECK (attempts >= 0),
+                       next_attempt_at INTEGER NOT NULL,
                        attempted_at INTEGER,
                        PRIMARY KEY (alert_id, endpoint)
                      ) STRICT;
-                     INSERT INTO notification_deliveries_v9
-                       SELECT alert_id, endpoint, status, attempted_at FROM notification_deliveries;
+                     INSERT INTO notification_deliveries_v11
+                       SELECT alert_id, endpoint, status, attempts, next_attempt_at, attempted_at
+                       FROM notification_deliveries;
                      DROP TABLE notification_deliveries;
-                     ALTER TABLE notification_deliveries_v9 RENAME TO notification_deliveries;
+                     ALTER TABLE notification_deliveries_v11 RENAME TO notification_deliveries;
                      CREATE INDEX notification_deliveries_by_endpoint ON notification_deliveries (endpoint);
-                     CREATE INDEX notification_deliveries_by_status ON notification_deliveries (status);
+                     CREATE INDEX notification_deliveries_due ON notification_deliveries (status, next_attempt_at);
                      DROP TABLE watchdog_heartbeats;
                      DROP TABLE monitoring_warnings;
-                     PRAGMA user_version = 9;`);
+                     PRAGMA user_version = 11;`);
     downgraded.close();
 
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 10,
+      user_version: 12,
     });
     expect(
       database()
         .connection.prepare(
-          'SELECT warning_id AS warningId, endpoint, status FROM notification_deliveries',
+          `SELECT warning_id AS warningId, endpoint, status, attempts,
+                  next_attempt_at AS nextAttemptAt, claimed_until AS claimedUntil
+           FROM notification_deliveries`,
         )
         .all(),
     ).toEqual([
-      { warningId: null, endpoint: fcmEndpoint('a-1'), status: 'SENT' },
+      {
+        warningId: null,
+        endpoint: fcmEndpoint('a-1'),
+        status: 'SENT',
+        attempts: 1,
+        nextAttemptAt: start,
+        claimedUntil: null,
+      },
     ]);
 
     await startWatchdog();

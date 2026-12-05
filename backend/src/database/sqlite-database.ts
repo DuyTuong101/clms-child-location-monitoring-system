@@ -187,6 +187,7 @@ const migrations = [
     attempts INTEGER NOT NULL CHECK (attempts >= 0),
     next_attempt_at INTEGER NOT NULL,
     attempted_at INTEGER,
+    claimed_until INTEGER,
     CHECK ((alert_id IS NULL) <> (warning_id IS NULL)),
     UNIQUE (alert_id, endpoint),
     UNIQUE (warning_id, endpoint)
