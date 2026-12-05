@@ -245,3 +245,19 @@ Measured on 2026-12-05 with `npm run load:gps-latency` on Windows 11, Node.js 22
 | Pending | Integrated verification | Run Backend CI on the merged revision. |
 
 The figures cover CLMS only. Arduino Cloud, Apps Script, the tunnel, and Caddy add their own delay before a report reaches the backend. [SCRUM-29](https://clms-ase.atlassian.net/browse/SCRUM-29) tracks acceptance.
+
+## SCRUM-20 drag a circular geofence on the street map
+
+Verified frontend revision `ff10f8476ed4bbf35b1ff1aa83e636ec22d83e75` against the compiled backend at `b75af4e`. Frontend lint, 26 unit tests, typecheck, and build passed. The SCRUM-13 to SCRUM-20 browser suites passed with intercepted tiles. Backend lint, typecheck, 58 unit tests, 128 HTTP E2E tests, and build passed. [Frontend PR](https://github.com/giabao182/CLMS-FE/pull/17) · [Frontend PR CI](https://github.com/giabao182/CLMS-FE/actions/runs/47518849669)
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Drag to move | Dragging the center handle updated the center fields during the drag and moved both handles and the dashed draft. The saved area and the map stayed in place, and the API still returned the saved circle. |
+| Pass | Drag to resize | Dragging the edge handle out and in set whole-meter radii of at least 1 m and kept the center. At a tiny radius the edge handle stayed on top. Tapping either handle without dragging changed nothing. |
+| Pass | Fields and handles | Typing a radius or center moved the handles. Clearing and retyping the radius kept the edge handle's bearing. Discard returned the handles to the saved circle. Four-point mode showed no handles. A map click with an empty radius filled 100 m. |
+| Pass | Save and leave | Save stored the dragged circle, and a reload showed it as the saved allowed area. Dragging and then leaving the profile kept the saved circle. Handles stayed still while a save was pending. |
+| Pass | Touch at 390 px | Touch drags moved and resized the circle while the map stayed still, and a touch drag away from the handles still panned the map. |
+| Pass | Localhost in the desktop app's browser | On localhost ports 3108 and 5188 with a temporary database and a fictitious parent, a 150 m circle near HCMUT was moved and resized to 192 m, saved, and reloaded as “Circle centered at 10.772224, 106.659908 with a 192 m radius.” At 375 px an edge drag gave 263 m without horizontal overflow. |
+| Pending | Real tiles | The network's DNS still blocked `tile.openstreetmap.org`, so the localhost check ran without tiles. Repeat on the demo network with secure DNS on, as noted under SCRUM-17. |
+
+CLMS pins frontend `394683b3418dcbd0d7df505fdb7f06d02bb8c6ff`, the merge of PR #17, whose tree matches the verified revision. See the [SCRUM-20 spec](../specs/scrum-20-drag-circular-geofence.md) for scope and decisions. [SCRUM-20](https://clms-ase.atlassian.net/browse/SCRUM-20) tracks acceptance.
