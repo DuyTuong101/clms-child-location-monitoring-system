@@ -4,6 +4,7 @@ import { ChildrenModule } from './children/children.module.js';
 import { GeofencesModule } from './geofences/geofences.module.js';
 import { HealthModule } from './health/health.module.js';
 import { LocationModule } from './location/location.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { RateLimitsModule } from './rate-limits/rate-limits.module.js';
 
 @Module({
@@ -13,6 +14,7 @@ import { RateLimitsModule } from './rate-limits/rate-limits.module.js';
     GeofencesModule,
     HealthModule,
     LocationModule,
+    NotificationsModule,
     RateLimitsModule,
   ],
 })

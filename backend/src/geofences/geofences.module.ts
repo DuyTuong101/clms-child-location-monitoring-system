@@ -3,8 +3,9 @@ import { CurrentUser } from '@nestjs/authentication';
 import { z } from 'zod';
 import type { AuditAction } from '../audit/audit-records.js';
 import { Audited } from '../audit/audited.js';
-import { CHILDREN_ROUTE } from '../configure-http.js';
+import { CHILDREN_ROUTE, NOTIFICATIONS_ROUTE } from '../configure-http.js';
 import { DatabaseModule } from '../database/sqlite-database.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import { ChildGeofences } from './child-geofences.js';
 import { circleBody } from './circle.js';
 import { polygonBody } from './polygon.js';
@@ -53,9 +54,19 @@ class ChildGeofenceController {
   }
 }
 
+@Controller(`${NOTIFICATIONS_ROUTE}/alerts`)
+class OpenAlertsController {
+  constructor(private readonly geofences: ChildGeofences) {}
+
+  @Get()
+  list(@CurrentUser('id') parentId: string) {
+    return this.geofences.openAlerts(parentId);
+  }
+}
+
 @Module({
-  imports: [DatabaseModule],
-  controllers: [ChildGeofenceController],
+  imports: [DatabaseModule, NotificationsModule],
+  controllers: [ChildGeofenceController, OpenAlertsController],
   providers: [ChildGeofences, PrimaryGeofenceChecker, SecondaryGeofenceChecker],
   exports: [ChildGeofences],
 })

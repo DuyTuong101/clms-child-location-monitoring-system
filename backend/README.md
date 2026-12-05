@@ -20,6 +20,9 @@ Set `PORT` to change the port. Startup creates and migrates the SQLite file at
 with `-wal` and `-shm` files beside it. Set `CLMS_DB_PATH` to use
 another local file. To tune sign-in and request limits, set the variables in the
 [SCRUM-25 configuration table](../docs/specs/scrum-25-rate-limits.md#configuration).
+To send browser notifications for out-of-area alerts, run
+`npx web-push generate-vapid-keys` and set the three `CLMS_WEB_PUSH_` variables
+described in the [SCRUM-22 spec](../docs/specs/scrum-22-push-alerts.md#sending).
 
 To run the compiled API, use these commands from `backend/`.
 

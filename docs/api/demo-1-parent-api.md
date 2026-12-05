@@ -69,6 +69,17 @@ All three routes return `200` with the same snapshot for the owner of the child 
 
 Send only the documented body fields. A successful save replaces the previous geofence for the profile. Enabling monitoring before saving a geofence returns `409`. Disabling without a geofence returns the empty snapshot. Use `activeAlert.id` to identify the current banner and `GET /children/<child-id>/location` to refresh the map. See [SCRUM-10](../specs/scrum-10-circular-geofence.md) for monitoring rules, [SCRUM-11](../specs/scrum-11-four-point-geofence.md#polygon-geometry) for drawing and validation, and [SCRUM-12](../specs/scrum-12-gps-expiry.md) for expiry and episode recovery.
 
+## Notifications and open alerts
+
+| Request | Body | Success response |
+| --- | --- | --- |
+| `GET /notifications/alerts` | Empty | `200` with every open alert of the parent's children, each shaped like `activeAlert` plus `childName`: `[{"id":"<alert-id>","childId":"<child-id>","childName":"Demo Child A","location":{"lat":10.78,"lon":106.66,"updatedAt":"2026-01-01T00:00:00.125Z"}}]`. |
+| `GET /notifications/push-key` | Empty | `200` with `{"publicKey":"<base64url>"}`, or `{"publicKey":null}` when the backend has no push keys. |
+| `PUT /notifications/subscriptions` | The browser's `PushSubscription.toJSON()` | `204`. Registers this browser for the signed-in parent. |
+| `DELETE /notifications/subscriptions` | `{"endpoint":"<endpoint>"}` | `204`. Removes the browser if the signed-in parent holds it, and otherwise changes nothing. |
+
+`GET /notifications/alerts` lists an alert exactly when the child's geofence snapshot returns it as `activeAlert`. A subscription endpoint must be an `https` URL on a known push service. Registering returns `409` when the backend has no push keys. See [SCRUM-22](../specs/scrum-22-push-alerts.md) for subscription limits, notification records, and the payload the service worker receives.
+
 ## Browser session and errors
 
 Use one `http://localhost` origin for the website and API. With a separate dev server, proxy relative API requests through the website origin and preserve the browser-facing host. The browser manages the eight-hour session cookie with `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`. `localhost` supports the Secure cookie over local HTTP in compatible clients. [Secure-cookie behavior](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#secure)
@@ -81,7 +92,7 @@ Responses use `Cache-Control: no-store` and omit credentials from JSON bodies. T
 | `401` | Login credentials are invalid, or a protected request has no valid session. |
 | `403` | The backend refused a cross-origin write. |
 | `404` | The profile ID is unknown to the authenticated parent. A profile owned by another parent returns this same response. |
-| `409` | The email is already registered, a valid code conflicts with an existing pairing, or monitoring requires a saved geofence. |
+| `409` | The email is already registered, a valid code conflicts with an existing pairing, monitoring requires a saved geofence, or browser notifications are unavailable. |
 | `429` | Too many failed sign-ins for the account or client, or too many requests from the parent or anonymous client. Wait the whole seconds in `Retry-After`. The body is `{"statusCode":429,"message":"Too Many Requests"}`. See the [SCRUM-25 limits](../specs/scrum-25-rate-limits.md#implementation-decisions). |
 
 ## Read audit records

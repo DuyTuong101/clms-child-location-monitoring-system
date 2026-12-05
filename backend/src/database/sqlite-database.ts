@@ -123,6 +123,32 @@ const migrations = [
   ) STRICT;
   CREATE INDEX audit_records_by_time ON audit_records (occurred_at);
   CREATE INDEX audit_records_by_child ON audit_records (child_id, occurred_at);`,
+  `CREATE TABLE push_subscriptions (
+    endpoint TEXT PRIMARY KEY NOT NULL CHECK (length(endpoint) <= 2048),
+    parent_id TEXT NOT NULL REFERENCES parents (id) ON DELETE CASCADE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    registered_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX push_subscriptions_by_parent ON push_subscriptions (parent_id, registered_at);
+  CREATE TABLE alert_notifications (
+    alert_id TEXT PRIMARY KEY NOT NULL,
+    child_profile_id TEXT NOT NULL REFERENCES child_profiles (id) ON DELETE CASCADE,
+    lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+    lon REAL NOT NULL CHECK (lon BETWEEN -180 AND 180),
+    reported_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX alert_notifications_by_child ON alert_notifications (child_profile_id);
+  CREATE TABLE notification_deliveries (
+    alert_id TEXT NOT NULL REFERENCES alert_notifications (alert_id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL REFERENCES push_subscriptions (endpoint) ON DELETE CASCADE,
+    status TEXT NOT NULL CHECK (status IN ('PENDING', 'SENT', 'FAILED')),
+    attempted_at INTEGER,
+    PRIMARY KEY (alert_id, endpoint)
+  ) STRICT;
+  CREATE INDEX notification_deliveries_by_endpoint ON notification_deliveries (endpoint);
+  CREATE INDEX notification_deliveries_by_status ON notification_deliveries (status);`,
 ];
 
 @Injectable()
