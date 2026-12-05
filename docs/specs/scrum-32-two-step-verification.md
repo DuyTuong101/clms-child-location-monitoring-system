@@ -50,9 +50,9 @@ A parent can turn on **two-step verification** from a new Security page. They sc
 ### Library and storage
 
 - Use the TOTP support in `@nestjs/authentication`: `MfaService` for enrolment, codes, and recovery codes, and `SignInService` for the pending sign-in (`mfa: 'pending'`), `completeMfa()`, and `confirmMfa()`. TOTP is RFC 6238 with SHA-1, six digits, a 30-second step, and a window of one step either side. Each step is accepted once per parent. The authenticator shows the issuer `CLMS` and the parent's email.
-- Implement the library's `MfaStore` contract on SQLite and register it with `AuthenticationStorage`. `saveTotp`, `claimTotpStep`, `consumeRecoveryCode`, and `recordMfaFailure` are single atomic statements, as the contract requires.
-- Migration 10 adds three tables keyed by parent with `ON DELETE CASCADE`: the authenticator (sealed secret, confirmed flag, sealed pending secret, last used step), recovery code hashes, and second-factor failure times. It also adds a nullable `mfa` column to `parent_sessions`, which the session store reads and writes.
-- Set the library's second-factor lockout (`maxAttempts`, `lockoutWindow`) from `CLMS_RATE_LIMIT_LOGIN_ACCOUNT_FAILURES` and `CLMS_RATE_LIMIT_LOGIN_WINDOW_SECONDS`, so both limits agree. Keep the pending sign-in TTL at the library default of ten minutes.
+- Implement the library's `MfaStore` contract on SQLite and register it with `AuthenticationStorage`. `saveTotp`, `claimTotpStep`, and `consumeRecoveryCode` are single atomic statements, and `recordMfaFailure` prunes, inserts, and counts in one transaction, as the contract requires.
+- Migration 10 adds three tables keyed by parent with `ON DELETE CASCADE`: the authenticator (sealed secret, confirmed flag, sealed pending secret, last used step), recovery code hashes, and second-factor failure times. It also adds nullable `mfa` and `metadata` columns to `parent_sessions`, which the session store reads and writes. CLMS sets no session metadata; the column lets the store pass the library's session store contract.
+- Set the library's second-factor lockout (`maxAttempts`, `lockoutWindow`) from `CLMS_RATE_LIMIT_LOGIN_ACCOUNT_FAILURES` and `CLMS_RATE_LIMIT_LOGIN_WINDOW_SECONDS`, so both limits agree. The library counts its failures in SQLite, including wrong confirmation and turn-off codes, while the sign-in limit counts in memory. After a restart, or after wrong confirmation or turn-off codes, the library can refuse a correct code at the code step with `401` before the sign-in limit answers `429`. The parent waits out the window as with any lockout. Keep the pending sign-in TTL at the library default of ten minutes.
 
 ### Encryption key
 
@@ -78,7 +78,7 @@ All routes below require a signed-in parent, reject cross-origin writes, and use
 | --- | --- | --- | --- |
 | `GET /auth/two-step` | Empty | `200` with `{"enabled":false}` or `{"enabled":true,"recoveryCodesLeft":10}` | |
 | `POST /auth/two-step/enrollment` | Empty | `200` with `{"secret":"<base32>","uri":"otpauth://totp/…"}`. A new call replaces an unconfirmed key. | `409` when already on |
-| `POST /auth/two-step/confirmation` | `{"code":"123456"}` | `200` with `{"recoveryCodes":["…", … ten]}`. Rotates this browser's session to verified and ends the parent's other sessions. | `400` for a wrong code or no setup in progress, `409` when already on |
+| `POST /auth/two-step/confirmation` | `{"code":"123456"}` | `200` with `{"recoveryCodes":["…", … ten]}`. Rotates this browser's session to verified, then ends every session of the parent that is not verified. | `400` for a wrong code or no setup in progress, `409` when already on |
 | `DELETE /auth/two-step` | `{"password":"…","code":"123456"}` or `{"password":"…","recoveryCode":"…"}` | `204`. Removes the authenticator and the recovery codes. Sessions stay. | `400` for a wrong password or code, `409` when already off, `429` when the sign-in limit blocks |
 
 - Turning off reserves a sign-in attempt for the parent's email and the client before checking the password, and succeeds it only when both the password and the code verify.
@@ -91,13 +91,13 @@ All routes below require a signed-in parent, reject cross-origin writes, and use
 - The signed-in top bar gains a **Security** link to `/account/security`, beside Sign out. The page has a "Two-step verification" card built from the SCRUM-19 design system:
   - Off: an explanation and a **Turn on** button. Turning on shows the QR code, drawn in the browser by the `qrcode` package, the setup key as text, and a code field. Confirming shows the ten recovery codes once, with **Copy codes** and **Done**.
   - On: the remaining recovery code count and a turn-off form with password and code fields, plus a **Use a recovery code** switch.
-- The sign-in page keeps its form. When login answers `secondFactorRequired`, the same card switches to a code step with one field for the authenticator code, a **Use a recovery code** switch, and **Back** to start over. Success establishes the session and opens the dashboard. A `401` at the code step shows "That code didn't work. Try again or start over." A `429` shows a wait message.
+- The sign-in page keeps its form. When login answers `secondFactorRequired`, the same card switches to a code step with one field for the authenticator code, a **Use a recovery code** switch, and **Back** to start over. Back returns to the password form; the pending sign-in expires on its own after ten minutes. Success establishes the session and opens the dashboard. A `401` at the code step shows "That code didn't work. Try again or start over." A `429` shows a wait message.
 - Parent-facing text says "two-step verification", "authenticator app", "code", and "recovery code". It never says MFA, TOTP, secret, or server details, and passes the SCRUM-18 parent-facing checks.
 - The Vite dev server already forwards `/auth`.
 
 ### Automated suites and Demo 1
 
-- Parents without two-step verification are unaffected, so existing suites keep their sign-in code. Every harness supplies a freshly generated `CLMS_MFA_ENCRYPTION_KEY`: the E2E and reliability Vitest configurations, the load-test CLI when it starts the backend, the CI workflow, and the CLMS-FE `demo-browser` harness when it spawns the backend. The FE harness change must merge before the CLMS PR, because the backend refuses to start without the key.
+- Parents without two-step verification are unaffected, so existing suites keep their sign-in code. Every harness supplies a freshly generated `CLMS_MFA_ENCRYPTION_KEY`: the E2E and reliability Vitest configurations, which also cover CI, the load-test CLI when it starts the backend, and the CLMS-FE `demo-browser` harness when it spawns the backend. The FE harness change must merge before the CLMS PR, because the backend refuses to start without the key.
 - The two Demo 1 rehearsal parents keep two-step verification off. The [acceptance checklist](../acceptance/clms-demo-1.md) gains an optional step: turn it on for a third fictitious parent with a real authenticator app, then sign in with a code and with a recovery code.
 
 ## Testing Decisions
