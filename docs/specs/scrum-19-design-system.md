@@ -54,28 +54,28 @@ One design system drives every page. It is a document plus one token stylesheet 
   | Space | 4 px base scale |
   | Shape | Small, medium, and large radii; one subtle shadow; no layered shadows |
   | Focus | 3 px primary-colour outline with an offset, on every focusable element |
-  | Motion | 150–200 ms ease-out colour and shadow transitions; none under `prefers-reduced-motion` |
-  | Breakpoints | One column below 1024 px; two-column child profile from 1024 px |
+  | Motion | 150 ms ease-out colour and border transitions; under `prefers-reduced-motion`, no transitions and no Leaflet zoom, fade, or pan animation |
+  | Breakpoints | Below 640 px, tighter padding and type and stacked coordinate fields; from 1024 px, a two-column child profile; the overview grid fills columns at least 17 rem wide |
 
 - **Base stylesheet.** The global stylesheet keeps only the font import, a reset, element defaults, the skip link, and a secondary-text utility. Prototype classes for the sidebar, breadcrumb, account intro panel, shortcut grid, and global component classes go.
 - **Shared components.** Each shared component owns a CSS module and reads tokens only.
-  - Button and ButtonLink, primary and secondary, with disabled and busy states.
-  - Card, a surface with optional heading spacing.
-  - Field-based Input and a new Select, with label, hint, and error; the allowed-area editor uses Select.
+  - Button and ButtonLink, primary and secondary, with a disabled state. A busy action disables its button and changes the label, as today.
+  - Card, a surface that spaces its children evenly.
+  - Input and a new Select, sharing one field wrapper with label, hint, and error; the allowed-area editor uses Select.
   - A shared Checkbox, used by the show-password option and the pairing confirmation.
   - StatusBadge, where every state has its own icon and text: Inside, Outside, Unknown, Monitoring on, Monitoring off.
   - Notice, with info, success, warning, and danger tones, each with an icon. It replaces the global error class for form and page messages and is the base of the out-of-area banner, which keeps its alert role and wording.
   - PageHeader, with title, description, and an optional action.
-- **Layouts.** The account layout is a centred single card with the brand, the Sign in and Sign up tabs, and the form, at every width. The app layout is a top bar with the brand and Sign out above the page content; the sidebar, its one-item navigation, and the breadcrumb go. Page titles and focus handling on navigation stay as they are.
+- **Layouts.** The account layout shows the brand above a centred single card holding the Sign in and Sign up tabs and the page, at every width. The not-found page renders inside that card, which takes the place of its own SCRUM-18 card. The app layout is a top bar with the brand and Sign out above the page content; the sidebar, its one-item navigation, and the breadcrumb go. Page titles and focus handling on navigation stay as they are.
 - **Overview.** Child profiles form a responsive grid of cards, each with the display name and Open profile. The empty state is a card with the existing text.
 - **Child profile.** Behaviour, polling, and wording from SCRUM-18 stay. The page is arranged into four regions:
 
   | Region | Contents |
   | --- | --- |
   | Banner | The out-of-area banner, when an alert is active |
-  | Status | Monitoring and location badges, the unknown note, current or last known position with its update time, monitoring refresh errors, and the monitoring toggle with its hint |
+  | Status | A card titled “Status”, replacing the Monitoring card title, with monitoring and location badges, the unknown note, current or last known position with its update time, monitoring refresh errors, and the monitoring toggle with its hint |
   | Map | The street map with its instructions, centre readout, and map buttons |
-  | Set up | The allowed-area editor, the paired device card, and the display-name form, in that order |
+  | Set up | Under a “Set up” heading: the allowed-area editor, the paired device card, and the display-name form titled “Profile name”, in that order |
 
   Below 1024 px the regions stack as banner, status, map, Set up. From 1024 px the banner spans the top, the map sits in a left column that stays in view while the page scrolls, and the right column holds the status card and then Set up.
 - **Map.** The map canvas, saved and draft overlays, markers, the keyboard crosshair, draft point labels, and Leaflet's zoom and attribution controls use tokens and the shared focus ring.
@@ -87,18 +87,18 @@ One design system drives every page. It is a document plus one token stylesheet 
 
 Observe red before green for each slice. A good test asserts what the parent sees, what the browser computes, and what the source contains, not how components are built.
 
-- **Contrast unit test.** The `node:test` suite lists the token pairs the components use: text on background and surface, secondary text, primary button text, each status text on its tint, error text on surface, and control border and focus ring against surface. It reads their values from the token stylesheet and fails when text is below 4.5:1 or a border or focus ring is below 3:1. Prior art: the Demo 1 unit suite, which CI runs.
+- **Contrast unit test.** The `node:test` suite lists the token pairs the components use: text on background, surface, and the notice tints; secondary text; links; primary button text; each status text and badge border on its tint; error text on surface; control border and focus ring against surface and tints; and map markers and the crosshair against the map canvas. It reads their values from the token stylesheet and fails when text is below 4.5:1 or a border or focus ring is below 3:1. Prior art: the Demo 1 unit suite, which CI runs.
 - **Raw-colour unit test.** The suite scans every stylesheet and TypeScript source except the token stylesheet and fails on hex, `rgb()`, `rgba()`, `hsl()`, or `hsla()` colours and the `white` and `black` keywords. Prior art: the SCRUM-18 source scan.
 - **Browser smoke stage.** A SCRUM-19 smoke script on the shared harness runs at 390 × 844 and 1280 × 800 px. On sign-in, registration, the overview, the not-found page, and a paired child profile with a fresh report, a saved circle, monitoring on, and an active out-of-area alert, it checks:
   - The page has no horizontal scroll.
   - On the child profile, the banner, the status card, and the top of the map are inside the first viewport.
-  - Tabbing reaches a control with a visible focus outline at least 2 px wide.
+  - Tabbing through the page shows a focus outline at least 2 px wide on every stop. On the child profile the walk reaches the map, a zoom control, the allowed-area editor, and the name field.
   - The body font is Inter.
   - The primary button and the card on each page share computed colours, radius, and font.
   - From 1024 px the map sits beside the status card; at 390 px it sits below it.
 
   Prior art: the SCRUM-17 and SCRUM-18 smoke scripts.
-- **Existing suites.** The SCRUM-13 to SCRUM-18 smoke scripts change only selectors that the new layout moves; every behavioural and wording assertion stays.
+- **Existing suites.** The SCRUM-13 to SCRUM-18 smoke scripts keep every behavioural and wording assertion. The narrower map column moves one SCRUM-15 pointer pick closer to the map's west edge so that it still lands west of the saved centre.
 
 ### Slices
 
