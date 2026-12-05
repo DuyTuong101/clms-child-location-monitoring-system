@@ -67,3 +67,15 @@ The record identifying the **child profile** and reported position that opened a
 **Audit record**
 
 The operator-only record of one signed-in parent's attempt to change a **geofence**, a **pairing**, or **monitoring**, naming the parent, the targeted **child profile**, the action, the time, and the outcome.
+
+**Push subscription**
+
+One browser's permission for CLMS to show a parent's notifications while the website is closed. A parent can have one per browser.
+
+**Alert notification**
+
+The record that an **out-of-area alert** must be pushed to the parent who owns the **child profile**. Each **out-of-area alert** has exactly one.
+
+**Notification delivery**
+
+The sending of one **alert notification** to one **push subscription**, and whether it was sent.

@@ -45,6 +45,7 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 ### Alerts on the website
 
 - Create one alert per confirmed `OUTSIDE` episode with the child, position, and update time. Keep the banner visible while valid reports confirm `OUTSIDE`. A valid `INSIDE` report ends the episode and clears the banner. A subsequent exit creates a new alert.
+- Show open alerts in the alert bar on every signed-in page and as browser notifications, as defined in [SCRUM-22](scrum-22-push-alerts.md).
 - Follow the [SCRUM-12 episode recovery rules](scrum-12-gps-expiry.md#implementation-decisions) when GPS expires. Evaluate the SR1 loss warning's response time and persistence separately from the out-of-area alert.
 
 ## Testing Decisions
@@ -64,7 +65,7 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 
 - Multiple geofences per child or monitoring several at once.
 - A dedicated parent mobile app.
-- Email, Web Push, SMS, and alert delivery with the website closed.
+- Email and SMS alerts. [SCRUM-22](scrum-22-push-alerts.md) adds browser notifications and the alert bar.
 - Alert-channel failover, infrastructure replication, and production availability and reliability verification.
 
 ## Further Notes
