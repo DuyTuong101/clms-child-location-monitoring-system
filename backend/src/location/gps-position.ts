@@ -7,7 +7,7 @@ export const gpsCoordinateFields = {
 
 export type GpsPosition = { lat: number; lon: number; updatedAt: number };
 
-const maxGpsAge = 5_000;
+export const maxGpsAge = 5_000;
 
 export function isUsableGpsTime(updatedAt: number, now: number): boolean {
   const age = now - updatedAt;

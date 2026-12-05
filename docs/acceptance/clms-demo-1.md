@@ -307,3 +307,18 @@ Verified frontend revision `a0a3cde64626f5fbfd27dbddbf8f9cc20830e618` against th
 | Pass | Sign out | Signing out before closing the tab removed the browser's subscription, so the next alert sent nothing to it. |
 
 CLMS pins frontend `02dc39dbdfdd4a006530d6683f455807f9e6da31`, the merge of [PR #20](https://github.com/giabao182/CLMS-FE/pull/20), which follows [PR #19](https://github.com/giabao182/CLMS-FE/pull/19). PR #20 makes the open profile alone decide its alert bar entry, after smoke-16 caught the bar painting a banner before the profile status loaded. Smoke suites 13 to 22 passed on its tree. The notification stays until dismissed because the service worker sets `requireInteraction`. Without fresh reports the result becomes `Unknown` after expiry and the alert bar hides, as the [SCRUM-22 spec](../specs/scrum-22-push-alerts.md) requires. [SCRUM-22](https://clms-ase.atlassian.net/browse/SCRUM-22) tracks acceptance.
+
+## SCRUM-30 GPS jump rejection
+
+Verified on branch `claude/scrum-30-gps-jumps-0b2ab8` rebased on `main` `e349657`. See the [SCRUM-30 spec](../specs/scrum-30-gps-jumps.md) and the [GPS jump rule](../integrations/arduino-gps-webhook.md#gps-jumps). Backend lint, typecheck, 57 unit tests, 180 HTTP E2E tests, and build passed. The jump and suspect-period cases failed before their implementation.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | GPS jump at the HTTP boundary | A report 2 km from an `INSIDE` position one second later answered `204`. The location stayed at the previous point as `LAST_KNOWN`, the result became `UNKNOWN`, and no out-of-area alert opened. A jump landing inside during an outside episode hid the alert, and the next plausible outside report restored the same alert ID. |
+| Pass | Normal movement | The first report after pairing, walking at 1.4 m/s, highway driving at 33 m/s, a 46 m move 0.2 s later, and 98 m in two seconds were all accepted as `FRESH`. 104 m in two seconds was rejected. |
+| Pass | Recovery | A report plausible from the last accepted position restored classification. A far report exactly five seconds after the last accepted position was still rejected, and one 5.001 s after it was accepted unchecked and opened an alert. Turning monitoring on and changing the geofence during a jump gave `UNKNOWN`. |
+| Pass | Replay, restart, and log | Replaying a rejected jump's event ID with other coordinates was ignored. The jump state survived a restart. The backend logged the child ID and an implied speed near 1,990 m/s. |
+| Pass | SCRUM-28 reliability command | `npm run test:reliability` passed REL-1 with 10,000 of 10,000 and REL-2 with 4,744 of 4,744, with no mismatches or false alerts (seed 2766791554). Cases are six seconds apart, so every report is checked against an expired position and accepted. |
+| Pass | SCRUM-29 latency command | The load now alternates between points about 94 m and 128 m north of the geofence center, so no report is a jump. With the old points, a five-device run had a result mismatch. `npm run load:gps-latency -- --port 3113` with 100 devices and a temporary SQLite file measured GPS-to-result latency p50 6.8 ms, p95 20.8 ms, p99 23.3 ms, and maximum 27.8 ms over 6,000 reports, and parent reads p95 20.1 ms. No request failed, 100 of 100 devices were verified, and the command exited with code 0. |
+
+Arduino IoT Remote reports no accuracy estimate, so SR2(c) accuracy and boundary-uncertainty checks are not possible with this provider. [SCRUM-30](https://clms-ase.atlassian.net/browse/SCRUM-30) tracks acceptance.

@@ -28,15 +28,21 @@ Treat the full webhook URL as a bearer credential. Keep request paths and bodies
 
 ## Report ordering and responses
 
-After authentication, payload validation, and pairing checks, record the event ID for the life of the demo pairing. Ignore a seen ID even if the payload timestamp changes. For a new ID, reject GPS whose age at receipt is outside the inclusive range of zero to five seconds. Advance the position only if the Cloud update time is strictly newer than the stored one. The [Demo 1 spec](../specs/clms-demo-1.md#geofences-and-monitoring) defines how later monitoring derives freshness from that time.
+After authentication, payload validation, and pairing checks, record the event ID for the life of the demo pairing. Ignore a seen ID even if the payload timestamp changes. For a new ID, reject GPS whose age at receipt is outside the inclusive range of zero to five seconds. Advance the position only if the Cloud update time is strictly newer than the stored one and the point is not a [GPS jump](#gps-jumps). The [Demo 1 spec](../specs/clms-demo-1.md#geofences-and-monitoring) defines how later monitoring derives freshness from that time.
 
 | Status | Outcome |
 | --- | --- |
-| `204` | A position advanced, the event ID was already seen, or a valid point has a timestamp equal to or older than the stored point. The body is empty. |
+| `204` | A position advanced, the event ID was already seen, a valid point has a timestamp equal to or older than the stored point, or the point is a GPS jump. The body is empty. |
 | `400` | The JSON or GPS fields are invalid, or a new event's valid timestamp is too old or in the future. A structurally valid event from the paired device is remembered even when rejected for age. |
 | `403` | The device is outside the token's scope, the device is unpaired, or the Thing does not match. |
 | `404` | The receiver is disabled, the URL is missing a valid token, or the method or path does not match. |
 | `429` | The device exceeded its [webhook request limit](../specs/scrum-25-rate-limits.md#request-rate-limits). `Retry-After` gives the whole seconds to wait. The report is not recorded. |
+
+## GPS jumps
+
+Arduino IoT Remote sends no accuracy estimate, so CLMS judges a point only by the implied speed from the stored point, the last accepted fix. A **GPS jump** is a point whose great-circle distance from the stored point exceeds 50 m/s multiplied by the time between their Cloud update times, with that time floored at one second. A move of 50 m or less is therefore never a jump. The check applies only while the stored point is at most five seconds older than the new point. A point with no stored point, such as the first after pairing, or with an older stored point is accepted unchecked.
+
+A jump leaves the stored point and its time unchanged and marks it suspect until the next accepted point. While it is suspect, the [location response](../api/demo-1-parent-api.md#requests-and-responses) reports it as last known and active monitoring reports `UNKNOWN`. A jump does not count as a report for freshness. The backend logs each jump with the child ID and implied speed. The [SCRUM-30 spec](../specs/scrum-30-gps-jumps.md) records why these values were chosen.
 
 ## Run the live demo receiver on Windows
 
@@ -140,3 +146,4 @@ If Apps Script reports a DNS error for a `trycloudflare.com` address, check that
 | SCRUM-9 | Replay an event unchanged, reuse its ID with a newer time, then send new IDs with equal or older times | The position and expiration stay intact in all four cases. |
 | SCRUM-9 | Send mixed-sensor data with unusable GPS or a missing or invalid `Gps.updated_at` | The last known position, timestamp, and expiration stay intact. |
 | SCRUM-12 | Advance the clock to the freshness limit and beyond with monitoring active and no further deliveries | At the limit the location is fresh. Beyond it the API reports `UNKNOWN` and retains the last known position and timestamp. A newer, fresh report restores classification. |
+| SCRUM-30 | Send a point far beyond 50 m/s from the stored point, then a plausible point, then a far point more than five seconds after the stored point | The jump answers `204`, keeps the stored point as last known, and reports `UNKNOWN` without an alert. The plausible point and the late far point are both accepted. |
