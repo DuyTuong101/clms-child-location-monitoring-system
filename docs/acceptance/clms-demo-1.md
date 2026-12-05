@@ -195,7 +195,7 @@ All local clients share the loopback address, so the per-client limits act as on
 
 ## SCRUM-27 geofence cross-check
 
-Verified locally on Node.js 22.23.2 with isolated SQLite files and controlled clocks. Backend lint, typecheck, 15 unit tests, 93 HTTP E2E tests, and build passed. The E2E run included [12 cross-check tests](../../backend/test/circular-geofence.e2e-spec.ts) that inject faults into each checker in turn. The unit run included [14 secondary checker tests](../../backend/src/geofences/secondary-geofence-checker.spec.ts).
+Verified locally on Node.js 22.23.2 with isolated SQLite files and controlled clocks. Backend lint, typecheck, 15 unit tests, 93 HTTP E2E tests, and build passed. The E2E run included [12 cross-check tests](../../backend/test/circular-geofence.e2e-spec.ts) that inject faults into each checker in turn. The unit run included [14 secondary checker tests](../../backend/src/geofences/secondary-geofence-checker.spec.ts). After the rebase onto SCRUM-25 and SCRUM-26, lint, typecheck, 15 unit tests, 122 HTTP E2E tests, and build passed again.
 
 | Status | Check | Observed result |
 | --- | --- | --- |
