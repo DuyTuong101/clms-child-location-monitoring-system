@@ -12,7 +12,7 @@ export class WebPushSender extends PushSender {
     super();
   }
 
-  async send({ target, payload }: PushMessage): Promise<number> {
+  async send({ target, payload, topic }: PushMessage): Promise<number> {
     const keys = this.settings.keys;
     if (!keys) {
       throw new Error('Web Push is not configured.');
@@ -28,6 +28,7 @@ export class WebPushSender extends PushSender {
           vapidDetails: keys,
           TTL: timeToLiveSeconds,
           urgency: 'high',
+          topic,
           timeout: requestTimeoutMs,
         },
       );

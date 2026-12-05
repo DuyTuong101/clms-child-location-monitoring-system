@@ -322,3 +322,22 @@ Verified on branch `claude/scrum-30-gps-jumps-0b2ab8` rebased on `main` `e349657
 | Pass | SCRUM-29 latency command | The load now alternates between points about 94 m and 128 m north of the geofence center, so no report is a jump. With the old points, a five-device run had a result mismatch. `npm run load:gps-latency -- --port 3113` with 100 devices and a temporary SQLite file measured GPS-to-result latency p50 6.8 ms, p95 20.8 ms, p99 23.3 ms, and maximum 27.8 ms over 6,000 reports, and parent reads p95 20.1 ms. No request failed, 100 of 100 devices were verified, and the command exited with code 0. |
 
 Arduino IoT Remote reports no accuracy estimate, so SR2(c) accuracy and boundary-uncertainty checks are not possible with this provider. [SCRUM-30](https://clms-ase.atlassian.net/browse/SCRUM-30) tracks acceptance.
+
+## SCRUM-24 alert notification retry and recovery
+
+Verified locally on Node.js 22 with isolated SQLite files and a scripted `PushSender` stub. On the branch rebased onto `4e04a6a` (after SCRUM-30), backend lint, typecheck, 57 unit tests, 200 HTTP E2E tests, and build passed. The retry, permanent-failure, gone-subscription, and expiry tests each failed before their implementation, and the shutdown test failed with the wait for sends removed. The restart, migration, unknown-position, and slow-sender tests passed on first run because the database-driven worker already covered them; they guard those behaviors. There is no website change, so the browser suites were not rerun.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Retry with bounded backoff | A send answered `503`, `500`, `429`, or `408`, or one that threw, stayed `PENDING` with one attempt and its next attempt 5 s later. Nothing was sent a millisecond earlier. At 5 s the same payload and topic were sent again and the delivery became `SENT` with two attempts. Eight failures in a row produced delays of 5, 10, 20, 40, 80, 160, 300, and 300 s. |
+| Pass | Permanent failures | Answers `400`, `401`, `403`, and `413` marked the delivery `FAILED` after one attempt, and nothing was sent a minute later. |
+| Pass | Gone subscriptions | Answers `404` and `410` deleted that browser's subscription and deliveries. The parent's other browser received the alert and the next one, and the gone browser received nothing more. |
+| Pass | Expiry | A waiting delivery became `EXPIRED` without another send when the child returned inside, monitoring was turned off, or a saved area put the child inside. While the position was `Unknown` the delivery was retried and sent. One hour after the alert notification a still-failing delivery became `EXPIRED`. A send that finished after its alert closed was recorded `SENT`. |
+| Pass | Restart recovery | After the backend closed with a delivery waiting and a new backend opened the same database file, the delivery was sent at its scheduled time, or on the first run if it was already due. The alert keeps one notification and one delivery, and the resent push carried the same topic. |
+| Pass | Non-blocking sending | A report that opened an alert returned `204` while the push service had not answered. |
+| Pass | Shutdown | A send still waiting for the push service when the backend began shutting down finished 200 ms later and was recorded `SENT` before the database closed. |
+| Pass | REL-1 and REL-2 regression | On the branch rebased onto `4e04a6a`, `npm run test:reliability` with seed 11238399 over 10,000 cases: REL-1 10000/10000 and REL-2 4705/4705, both 100% against the 99.9% target. |
+| Pass | GPS latency regression | On the branch rebased onto `4e04a6a`, `npm run load:gps-latency -- --port 3112` with 100 devices for 60 s on Node.js 22.23.2 and an i9-14900HX: GPS-to-result p50 8.4 ms, p95 20.2 ms, p99 22.9 ms, max 31.7 ms over 6,000 samples, with no errors and 100/100 devices verified. The run has no push keys, so the delivery worker stays idle, as on a backend without push. |
+| Pass | Upgrade | A schema version 10 database (after SCRUM-30) upgraded to version 11. `SENT` and `FAILED` rows kept their status with one attempt, and a `PENDING` row was sent on the first run. |
+
+The worker covers every row in `notification_deliveries`, so SCRUM-23 GPS-loss warnings join it when they record deliveries there, as the [SCRUM-24 spec](../specs/scrum-24-notification-retry.md#gps-loss-warnings) describes. There is no manual real-delivery check; SCRUM-22 verified delivery through Firebase Cloud Messaging. [SCRUM-24](https://clms-ase.atlassian.net/browse/SCRUM-24) tracks acceptance.

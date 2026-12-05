@@ -56,7 +56,7 @@ Two surfaces show the same alert:
 
 - When `ChildGeofences` opens an out-of-area alert, on a webhook report, on turning monitoring on, or on saving an allowed area, the same transaction stores one **alert notification** keyed by the alert ID. It copies the child, the reported position, and its time, because the open-alert row is deleted when the episode ends. When push is configured, the transaction also stores one `PENDING` **notification delivery** for each of the owning parent's push subscriptions at that moment.
 - Repeated outside reports, `UNKNOWN`, and recovery to the same alert create nothing. A new alert ID creates a new notification.
-- After the transaction commits, the backend sends each pending delivery of that alert once and marks it `SENT` on a `2xx` response or `FAILED` otherwise. The HTTP response that triggered the alert does not wait for sending. Retries, recovery after restart, and removing gone subscriptions belong to SCRUM-24.
+- After the transaction commits, the backend sends each pending delivery of that alert once and marks it `SENT` on a `2xx` response or `FAILED` otherwise. The HTTP response that triggered the alert does not wait for sending. [SCRUM-24](scrum-24-notification-retry.md) replaces this single attempt with retries, recovery after restart, and removal of gone subscriptions.
 - Deleting a child profile, parent, or subscription deletes its notifications or deliveries through foreign keys.
 - Migration 9 adds the `push_subscriptions`, `alert_notifications`, and `notification_deliveries` tables.
 
