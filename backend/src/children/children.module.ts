@@ -112,7 +112,8 @@ class ChildrenController {
   rename(
     @CurrentUser('id') parentId: string,
     @Param('id') profileId: string,
-    @Body({ schema: displayNameBody }) { displayName }: z.infer<typeof displayNameBody>,
+    @Body({ schema: displayNameBody })
+    { displayName }: z.infer<typeof displayNameBody>,
   ): ChildProfile {
     return this.profiles.rename({ parentId, profileId }, displayName);
   }
