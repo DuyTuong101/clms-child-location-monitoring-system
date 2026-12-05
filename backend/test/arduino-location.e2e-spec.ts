@@ -37,7 +37,7 @@ const firstPosition = {
   updatedAt: '2026-01-01T00:00:00.125Z',
 };
 const secondPosition = {
-  lat: 21,
+  lat: 12.34595,
   lon: 98.765432,
   updatedAt: '2026-01-01T00:00:01.125Z',
 };

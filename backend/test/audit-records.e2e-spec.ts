@@ -295,6 +295,7 @@ describe('Audit records (e2e)', () => {
     const database = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
       database.exec(`${removeTwoStepVerification}
+                     ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
                      DROP TABLE notification_deliveries;
                      DROP TABLE alert_notifications;
                      DROP TABLE push_subscriptions;

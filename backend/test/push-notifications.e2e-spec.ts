@@ -43,8 +43,8 @@ const circle = {
   center: { lat: 0, lon: 0 },
   radiusMeters: 1_000,
 };
-const inside = { lat: 0, lon: 0 };
-const outside = { lat: 0, lon: 0.02 };
+const inside = { lat: 0, lon: 0.0088 };
+const outside = { lat: 0, lon: 0.0092 };
 const p256dh = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 7)]).toString(
   'base64url',
 );
@@ -702,6 +702,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
       downgraded.exec(`${removeTwoStepVerification}
+                       ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
                        DROP TABLE notification_deliveries;
                        DROP TABLE alert_notifications;
                        DROP TABLE push_subscriptions;
@@ -712,7 +713,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
 
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 10,
+      user_version: 11,
     });
     await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
     await monitorChildA();

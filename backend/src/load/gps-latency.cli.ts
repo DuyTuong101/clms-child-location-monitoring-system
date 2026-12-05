@@ -5,11 +5,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { connect } from 'node:net';
 import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { SqliteDatabase } from '../database/sqlite-database.js';
 import { RateLimitSettings } from '../rate-limits/rate-limit-settings.js';
+import { waitForBackend } from './backend-readiness.js';
 import {
   latencyTargetMs,
   loadDeviceIds,
@@ -21,24 +21,30 @@ import {
   type LoadSettings,
 } from './gps-latency-load.js';
 
-const port = 3106;
+const defaultPort = 3106;
 const host = '127.0.0.1';
-const baseUrl = `http://${host}:${port}`;
 const rateLimitPrefix = 'CLMS_RATE_LIMIT_';
-const startupTimeoutMs = 30_000;
 
-const positiveInteger = z
-  .string()
-  .regex(/^[1-9]\d*$/)
-  .transform(Number)
-  .pipe(z.number().int().max(100_000));
+const positiveInteger = (max: number) =>
+  z
+    .string()
+    .regex(/^[1-9]\d*$/)
+    .transform(Number)
+    .pipe(z.number().int().max(max));
+const loadSize = positiveInteger(100_000);
 const options = z.strictObject({
-  devices: positiveInteger.default(100),
-  warmup: positiveInteger.default(10),
-  duration: positiveInteger.default(60),
+  devices: loadSize.default(100),
+  warmup: loadSize.default(10),
+  duration: loadSize.default(60),
+  port: positiveInteger(65_535).default(defaultPort),
 });
 
-function parseOptions(): LoadSettings | undefined {
+interface LoadRun {
+  port: number;
+  settings: LoadSettings;
+}
+
+function parseOptions(): LoadRun | undefined {
   try {
     const { values } = parseArgs({
       args: process.argv.slice(2),
@@ -46,6 +52,7 @@ function parseOptions(): LoadSettings | undefined {
         devices: { type: 'string' },
         warmup: { type: 'string' },
         duration: { type: 'string' },
+        port: { type: 'string' },
       },
       strict: true,
       allowPositionals: false,
@@ -53,9 +60,12 @@ function parseOptions(): LoadSettings | undefined {
     const parsed = options.safeParse(values);
     return parsed.success
       ? {
-          devices: parsed.data.devices,
-          warmupSeconds: parsed.data.warmup,
-          durationSeconds: parsed.data.duration,
+          port: parsed.data.port,
+          settings: {
+            devices: parsed.data.devices,
+            warmupSeconds: parsed.data.warmup,
+            durationSeconds: parsed.data.duration,
+          },
         }
       : undefined;
   } catch {
@@ -63,7 +73,7 @@ function parseOptions(): LoadSettings | undefined {
   }
 }
 
-async function portIsTaken(): Promise<boolean> {
+async function portIsTaken(port: number): Promise<boolean> {
   const socket = connect(port, host);
   try {
     await once(socket, 'connect');
@@ -73,26 +83,6 @@ async function portIsTaken(): Promise<boolean> {
   } finally {
     socket.destroy();
   }
-}
-
-async function waitForBackend(backend: ChildProcess): Promise<void> {
-  const deadline = Date.now() + startupTimeoutMs;
-  while (Date.now() < deadline) {
-    if (backend.exitCode !== null) {
-      throw new Error(`The backend exited with code ${backend.exitCode}.`);
-    }
-    try {
-      const response = await fetch(`${baseUrl}/`);
-      if (response.ok) {
-        return;
-      }
-    } catch {
-      await delay(200);
-      continue;
-    }
-    await delay(200);
-  }
-  throw new Error(`The backend did not answer within ${startupTimeoutMs} ms.`);
 }
 
 async function stopBackend(backend: ChildProcess): Promise<void> {
@@ -161,10 +151,11 @@ function print(report: LoadReport): void {
   );
 }
 
-async function run(settings: LoadSettings): Promise<boolean> {
-  if (await portIsTaken()) {
+async function run({ port, settings }: LoadRun): Promise<boolean> {
+  if (await portIsTaken(port)) {
     throw new Error(`Port ${port} is already in use. Stop that process first.`);
   }
+  const baseUrl = `http://${host}:${port}`;
   const directory = mkdtempSync(join(tmpdir(), 'clms-gps-latency-'));
   const webhookToken = randomBytes(32).toString('base64url');
   for (const name of Object.keys(process.env)) {
@@ -189,7 +180,7 @@ async function run(settings: LoadSettings): Promise<boolean> {
   );
   let database: SqliteDatabase | undefined;
   try {
-    await waitForBackend(backend);
+    await waitForBackend(baseUrl, backend);
     database = new SqliteDatabase();
     const report = await runGpsLatencyLoad({
       baseUrl,
@@ -209,15 +200,15 @@ async function run(settings: LoadSettings): Promise<boolean> {
   }
 }
 
-const settings = parseOptions();
-if (!settings) {
+const loadRun = parseOptions();
+if (!loadRun) {
   console.error(
-    'Usage: npm run load:gps-latency -- [--devices <n>] [--warmup <seconds>] [--duration <seconds>] (defaults 100, 10, 60)',
+    `Usage: npm run load:gps-latency -- [--devices <n>] [--warmup <seconds>] [--duration <seconds>] [--port <port>] (defaults 100, 10, 60, ${defaultPort})`,
   );
   process.exitCode = 1;
 } else {
   try {
-    process.exitCode = (await run(settings)) ? 0 : 1;
+    process.exitCode = (await run(loadRun)) ? 0 : 1;
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

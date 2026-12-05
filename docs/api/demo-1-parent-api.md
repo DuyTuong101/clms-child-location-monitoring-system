@@ -46,7 +46,7 @@ The location GET returns the latest accepted coordinates and the [Cloud variable
 | `locationStatus` | `location` |
 | --- | --- |
 | `FRESH` | Latest accepted point within the [webhook freshness window](../integrations/arduino-gps-webhook.md#report-ordering-and-responses). |
-| `LAST_KNOWN` | Same stored coordinates and `updatedAt` after expiry. Label the map marker “Last known location” and show `updatedAt`. |
+| `LAST_KNOWN` | Same stored coordinates and `updatedAt` after expiry, or at once after a [GPS jump](../integrations/arduino-gps-webhook.md#gps-jumps) until the next accepted point. Label the map marker “Last known location” and show `updatedAt`. |
 | `UNAVAILABLE` | `null` before the first accepted point. |
 
 ## Geofence monitoring
@@ -69,7 +69,7 @@ All three routes return `200` with the same snapshot for the owner of the child 
 | `childId` | ID of the owned child profile. |
 | `geofence` | The saved geofence in the same shape as the save body, or `null` before the first save. A polygon returns its four points in the submitted order. |
 | `monitoringEnabled` | Boolean. |
-| `result` | `INSIDE`, `OUTSIDE`, or `UNKNOWN` while monitoring is enabled, or `null` when disabled. An enabled snapshot returns `UNKNOWN` when fresh GPS is unavailable, even when no new webhook arrives. |
+| `result` | `INSIDE`, `OUTSIDE`, or `UNKNOWN` while monitoring is enabled, or `null` when disabled. An enabled snapshot returns `UNKNOWN` when fresh GPS is unavailable, even when no new webhook arrives, and after a [GPS jump](../integrations/arduino-gps-webhook.md#gps-jumps) until the next accepted point. |
 | `activeAlert` | For `OUTSIDE`, an object such as `{"id":"<alert-id>","childId":"<child-id>","location":{"lat":10.78,"lon":106.66,"updatedAt":"2026-01-01T00:00:00.125Z"}}`. For other results, `null`. |
 
 Send only the documented body fields. A successful save replaces the previous geofence for the profile. Enabling monitoring before saving a geofence returns `409`. Disabling without a geofence returns the empty snapshot. Use `activeAlert.id` to identify the current banner and `GET /children/<child-id>/location` to refresh the map. See [SCRUM-10](../specs/scrum-10-circular-geofence.md) for monitoring rules, [SCRUM-11](../specs/scrum-11-four-point-geofence.md#polygon-geometry) for drawing and validation, and [SCRUM-12](../specs/scrum-12-gps-expiry.md) for expiry and episode recovery.

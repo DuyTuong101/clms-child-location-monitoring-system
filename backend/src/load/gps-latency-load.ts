@@ -70,7 +70,8 @@ const cloudUpdateLeadMs = 100;
 const setupConcurrency = 10;
 const parentPassword = 'Load-test-fictitious-password';
 const center: Point = { lat: 10.77, lon: 106.66 };
-const outsidePoint: Point = { lat: center.lat + 0.01, lon: center.lon };
+const insidePoint: Point = { lat: center.lat + 0.00085, lon: center.lon };
+const outsidePoint: Point = { lat: center.lat + 0.00115, lon: center.lon };
 const halfSide = 0.001;
 const geofences: Record<Shape, GeofenceBody> = {
   CIRCLE: { type: 'CIRCLE', center, radiusMeters: 100 },
@@ -334,7 +335,7 @@ export async function runGpsLatencyLoad(
     const inside = isInside(device);
     device.reportsSent += 1;
     const updatedAt = Date.now() - cloudUpdateLeadMs;
-    const position = inside ? center : outsidePoint;
+    const position = inside ? insidePoint : outsidePoint;
     track(
       client
         .send('POST', `/webhooks/arduino/gps/${webhookToken}`, {
