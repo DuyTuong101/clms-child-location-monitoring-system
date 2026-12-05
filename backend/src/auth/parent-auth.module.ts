@@ -6,9 +6,11 @@ import {
   Module,
   Post,
   UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import {
   AuthenticationModule,
+  MfaService,
   Public,
   SignInService,
 } from '@nestjs/authentication';
@@ -21,10 +23,14 @@ import {
 import {
   loginBody,
   ParentCredentials,
+  secondFactorBody,
+  type SecondFactorProof,
+  type SecondFactorRequired,
   registrationBody,
   type ParentAccount,
   type ParentCredentialsInput,
 } from './parent-credentials.js';
+import { PendingParent, PendingSignInGuard } from './pending-sign-in.js';
 import {
   ParentCookieProvider,
   SqliteParentSessionStore,
@@ -44,6 +50,7 @@ class ParentAuthController {
     private readonly credentials: ParentCredentials,
     private readonly signIn: SignInService,
     private readonly attempts: SignInAttempts,
+    private readonly mfa: MfaService,
   ) {}
 
   @Public()
@@ -60,11 +67,34 @@ class ParentAuthController {
   async login(
     @Body({ schema: loginBody }) input: ParentCredentialsInput,
     @Ip() client: string,
-  ): Promise<ParentAccount> {
+  ): Promise<ParentAccount | SecondFactorRequired> {
     const attempt = this.attempts.reserve({ account: input.email, client });
     const parent = await this.credentials.verify(input);
+    if (await this.mfa.isEnrolled(parent.id)) {
+      attempt.passedPassword();
+      await this.signIn.signIn(parent.id, { method: 'password' });
+      return { secondFactorRequired: true };
+    }
     attempt.succeeded();
     await this.signIn.signIn(parent.id, { method: 'password' });
+    return parent;
+  }
+
+  @Public()
+  @UseGuards(PendingSignInGuard)
+  @Post('second-factor')
+  @HttpCode(200)
+  async secondFactor(
+    @PendingParent() parentId: string,
+    @Body({ schema: secondFactorBody }) proof: SecondFactorProof,
+    @Ip() client: string,
+  ): Promise<ParentAccount> {
+    const parent = this.credentials.account(parentId);
+    const attempt = this.attempts.reserve({ account: parent.email, client });
+    if (!(await this.signIn.completeMfa(proof))) {
+      throw new UnauthorizedException();
+    }
+    attempt.succeeded();
     return parent;
   }
 
@@ -91,6 +121,7 @@ class ParentAuthController {
   providers: [
     ParentCredentials,
     ParentCookieProvider,
+    PendingSignInGuard,
     SqliteParentSessionStore,
     SqliteTwoStepStore,
     SignInAttempts,

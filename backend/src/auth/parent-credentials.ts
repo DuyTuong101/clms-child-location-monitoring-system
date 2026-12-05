@@ -31,6 +31,21 @@ export const registrationBody = loginBody.extend({
 
 export type ParentCredentialsInput = z.infer<typeof registrationBody>;
 
+export const authenticatorCode = z.string().regex(/^[0-9]{6}$/);
+
+const recoveryCode = z.string().min(1).max(32);
+
+export const secondFactorBody = z.union([
+  z.strictObject({ code: authenticatorCode }),
+  z.strictObject({ recoveryCode }),
+]);
+
+export type SecondFactorProof = z.infer<typeof secondFactorBody>;
+
+export interface SecondFactorRequired {
+  secondFactorRequired: true;
+}
+
 export interface ParentAccount {
   id: string;
   email: string;

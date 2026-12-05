@@ -1,12 +1,14 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { configureHttp } from '../src/configure-http.js';
+import { SqliteDatabase } from '../src/database/sqlite-database.js';
 import { readSessionCookie } from './parent-session-cookie.js';
 import { base32Bytes, totp } from './totp.js';
 
@@ -18,6 +20,7 @@ const parentA = {
 };
 const parentB = { ...parentA, email: 'parent-b@example.test' };
 type Enrollment = { secret: string; uri: string };
+const tooManyRequests = { statusCode: 429, message: 'Too Many Requests' };
 
 describe('Two-step verification (e2e)', () => {
   let app: INestApplication<App> | undefined;
@@ -83,6 +86,28 @@ describe('Two-step verification (e2e)', () => {
       recoveryCodes: (response.body as { recoveryCodes: string[] })
         .recoveryCodes,
     };
+  }
+
+  function login(parent: typeof parentA) {
+    return client().post('/auth/login').send(parent);
+  }
+
+  function secondFactor(cookie: string, body: object) {
+    return client().post('/auth/second-factor').set('Cookie', cookie).send(body);
+  }
+
+  async function startSignIn(parent: typeof parentA): Promise<string> {
+    const response = await login(parent).expect(200, {
+      secondFactorRequired: true,
+    });
+    return cookieOf(response);
+  }
+
+  async function enabledParent() {
+    await startApp();
+    await register(parentA);
+    await register(parentB);
+    return turnOn(await signIn(parentA));
   }
 
   beforeEach(() => {
@@ -211,6 +236,191 @@ describe('Two-step verification (e2e)', () => {
       const second = await enroll(cookie);
       expect(second.secret).not.toBe(first.secret);
       await confirm(cookie, codeFor(second)).expect(200);
+    });
+  });
+
+  describe('signing in', () => {
+    it('asks for a code after the password and keeps the pending sign-in out of the API', async () => {
+      await enabledParent();
+      const pending = await startSignIn(parentA);
+      await client().get('/children').set('Cookie', pending).expect(401);
+      await client().get('/auth/two-step').set('Cookie', pending).expect(401);
+    });
+
+    it('completes the sign-in with an authenticator code', async () => {
+      const { enrollment } = await enabledParent();
+      const pending = await startSignIn(parentA);
+      const response = await secondFactor(pending, {
+        code: codeFor(enrollment),
+      }).expect(200);
+      expect(response.body).toEqual({
+        id: expect.any(String),
+        email: parentA.email,
+      });
+      const signedIn = cookieOf(response);
+      expect(signedIn).not.toBe(pending);
+      await client().get('/children').set('Cookie', signedIn).expect(200);
+      await client().get('/children').set('Cookie', pending).expect(401);
+    });
+
+    it('accepts each authenticator code once', async () => {
+      const { enrollment } = await enabledParent();
+      const code = codeFor(enrollment);
+      await secondFactor(await startSignIn(parentA), { code }).expect(200);
+      await secondFactor(await startSignIn(parentA), { code }).expect(401);
+    });
+
+    it('accepts a code from the previous 30-second step', async () => {
+      const { enrollment } = await enabledParent();
+      vi.setSystemTime(Date.now() + 60_000);
+      const code = codeFor(enrollment, Date.now() - 30_000);
+      await secondFactor(await startSignIn(parentA), { code }).expect(200);
+    });
+
+    it('refuses a wrong code', async () => {
+      const { enrollment } = await enabledParent();
+      const code = codeFor(enrollment, Date.now() + 10 * 60_000);
+      await secondFactor(await startSignIn(parentA), { code }).expect(401);
+    });
+
+    it('expires the pending sign-in after ten minutes', async () => {
+      const { enrollment } = await enabledParent();
+      const pending = await startSignIn(parentA);
+      vi.setSystemTime(Date.now() + 10 * 60_000 + 1_000);
+      await secondFactor(pending, { code: codeFor(enrollment) }).expect(401);
+    });
+
+    it('refuses a code without a pending sign-in and malformed bodies', async () => {
+      const { enrollment, cookie } = await enabledParent();
+      await client()
+        .post('/auth/second-factor')
+        .send({ code: codeFor(enrollment) })
+        .expect(401);
+      await secondFactor(cookie, { code: codeFor(enrollment) }).expect(401);
+      const pending = await startSignIn(parentA);
+      await secondFactor(pending, {}).expect(400);
+      await secondFactor(pending, { code: '12345' }).expect(400);
+      await secondFactor(pending, {
+        code: codeFor(enrollment),
+        recoveryCode: 'ABCDE-FGHJK',
+      }).expect(400);
+    });
+
+    it('signs in a parent without two-step verification with the password alone', async () => {
+      await enabledParent();
+      const response = await login(parentB).expect(200);
+      expect(response.body).toEqual({
+        id: expect.any(String),
+        email: parentB.email,
+      });
+      await client()
+        .get('/children')
+        .set('Cookie', cookieOf(response))
+        .expect(200);
+    });
+  });
+
+  it('upgrades a schema version 9 database and keeps its sessions', async () => {
+    await startApp();
+    await register(parentA);
+    const cookie = await signIn(parentA);
+    await app!.close();
+    app = undefined;
+    const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
+    try {
+      downgraded.exec(`DROP TABLE parent_second_factor_failures;
+                       DROP TABLE parent_recovery_codes;
+                       DROP TABLE parent_authenticators;
+                       ALTER TABLE parent_sessions DROP COLUMN mfa;
+                       ALTER TABLE parent_sessions DROP COLUMN metadata;
+                       PRAGMA user_version = 9;`);
+    } finally {
+      downgraded.close();
+    }
+
+    await startApp();
+    expect(
+      app!.get(SqliteDatabase).connection.prepare('PRAGMA user_version').get(),
+    ).toEqual({ user_version: 10 });
+    await client().get('/children').set('Cookie', cookie).expect(200);
+    await turnOn(cookie);
+  });
+
+  describe('recovery codes', () => {
+    it('complete a sign-in once each', async () => {
+      const { recoveryCodes } = await enabledParent();
+      const [recoveryCode] = recoveryCodes;
+      const response = await secondFactor(await startSignIn(parentA), {
+        recoveryCode,
+      }).expect(200);
+      const signedIn = cookieOf(response);
+      await status(signedIn).expect(200, {
+        enabled: true,
+        recoveryCodesLeft: 9,
+      });
+      await secondFactor(await startSignIn(parentA), { recoveryCode }).expect(
+        401,
+      );
+    });
+  });
+
+  describe('sign-in limit', { timeout: 20_000 }, () => {
+    async function wrongCode(enrollment: Enrollment, pending: string) {
+      const code = codeFor(enrollment, Date.now() + 10 * 60_000);
+      await secondFactor(pending, { code }).expect(401);
+    }
+
+    it('counts the password step and wrong codes toward the account limit', async () => {
+      const { enrollment } = await enabledParent();
+      const pending = await startSignIn(parentA);
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        await wrongCode(enrollment, pending);
+      }
+      const refused = await secondFactor(pending, {
+        code: codeFor(enrollment),
+      }).expect(429, tooManyRequests);
+      expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
+      await login(parentA).expect(429, tooManyRequests);
+      await login(parentB).expect(200);
+    });
+
+    it('keeps counting when the password is entered again', async () => {
+      const { enrollment } = await enabledParent();
+      await wrongCode(enrollment, await startSignIn(parentA));
+      await wrongCode(enrollment, await startSignIn(parentA));
+      const pending = await startSignIn(parentA);
+      await secondFactor(pending, { code: codeFor(enrollment) }).expect(429);
+    });
+
+    it('clears the count after a completed sign-in', async () => {
+      const { enrollment } = await enabledParent();
+      const first = await startSignIn(parentA);
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await wrongCode(enrollment, first);
+      }
+      await secondFactor(first, { code: codeFor(enrollment) }).expect(200);
+      vi.setSystemTime(Date.now() + 30_000);
+      const second = await startSignIn(parentA);
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        await wrongCode(enrollment, second);
+      }
+      await secondFactor(second, { code: codeFor(enrollment) }).expect(429);
+    });
+
+    it('does not count malformed bodies or requests without a pending sign-in', async () => {
+      const { enrollment } = await enabledParent();
+      const pending = await startSignIn(parentA);
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        await secondFactor(pending, { code: 'abc' }).expect(400);
+        await client()
+          .post('/auth/second-factor')
+          .send({ code: '123456' })
+          .expect(401);
+      }
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await wrongCode(enrollment, pending);
+      }
+      await secondFactor(pending, { code: codeFor(enrollment) }).expect(200);
     });
   });
 });

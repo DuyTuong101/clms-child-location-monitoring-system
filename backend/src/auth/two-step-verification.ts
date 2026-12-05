@@ -17,9 +17,10 @@ import {
 } from '@nestjs/authentication';
 import { z } from 'zod';
 import { PARENT_AUTH_ROUTE } from '../configure-http.js';
-import { ParentCredentials } from './parent-credentials.js';
-
-const authenticatorCode = z.string().regex(/^[0-9]{6}$/);
+import {
+  authenticatorCode,
+  ParentCredentials,
+} from './parent-credentials.js';
 
 const confirmationBody = z.strictObject({ code: authenticatorCode });
 
