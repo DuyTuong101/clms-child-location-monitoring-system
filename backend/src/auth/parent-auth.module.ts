@@ -14,7 +14,10 @@ import {
 } from '@nestjs/authentication';
 import { PARENT_AUTH_ROUTE } from '../configure-http.js';
 import { DatabaseModule } from '../database/sqlite-database.js';
-import { RateLimitSettingsModule } from '../rate-limits/rate-limit-settings.js';
+import {
+  RateLimitSettings,
+  RateLimitSettingsModule,
+} from '../rate-limits/rate-limit-settings.js';
 import {
   loginBody,
   ParentCredentials,
@@ -31,6 +34,8 @@ import {
   SignInAttempts,
   SignInFailureStore,
 } from './sign-in-attempts.js';
+import { parentAuthenticationOptions } from './two-step-settings.js';
+import { SqliteTwoStepStore } from './two-step-store.js';
 
 @Controller(PARENT_AUTH_ROUTE)
 class ParentAuthController {
@@ -75,13 +80,10 @@ class ParentAuthController {
   imports: [
     DatabaseModule,
     RateLimitSettingsModule,
-    AuthenticationModule.forRoot({
-      session: {
-        cookieName: '__Host-clms-session',
-        absoluteTtl: '8h',
-        idleTtl: 0,
-        cookie: { secure: true, sameSite: 'lax', path: '/' },
-      },
+    AuthenticationModule.forRootAsync({
+      imports: [RateLimitSettingsModule],
+      inject: [RateLimitSettings],
+      useFactory: parentAuthenticationOptions,
     }),
   ],
   controllers: [ParentAuthController],
@@ -89,6 +91,7 @@ class ParentAuthController {
     ParentCredentials,
     ParentCookieProvider,
     SqliteParentSessionStore,
+    SqliteTwoStepStore,
     SignInAttempts,
     { provide: SignInFailureStore, useClass: InMemorySignInFailureStore },
   ],
