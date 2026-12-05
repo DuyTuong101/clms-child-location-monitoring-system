@@ -207,10 +207,7 @@ describe('Child profile creation (e2e)', () => {
     await http
       .get('/children')
       .set('Cookie', cookieA)
-      .expect(200, [
-        created.body,
-        { id: childA, displayName: 'Demo Child A' },
-      ]);
+      .expect(200, [created.body, { id: childA, displayName: 'Demo Child A' }]);
     expect(
       seedDemoChildren(app.get(SqliteDatabase), [parentA.email, parentB.email]),
     ).toEqual([childA, expect.any(String)]);
