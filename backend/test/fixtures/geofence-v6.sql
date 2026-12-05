@@ -7,6 +7,8 @@ CREATE TEMP TABLE saved_v6_alerts AS
   FROM child_open_geofence_alerts;
 ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
 DROP TABLE notification_deliveries;
+DROP TABLE watchdog_heartbeats;
+DROP TABLE monitoring_warnings;
 DROP TABLE alert_notifications;
 DROP TABLE push_subscriptions;
 DROP TABLE audit_records;

@@ -20,6 +20,7 @@ import {
   type SubscriptionBody,
   unsubscribeBody,
 } from './push-subscriptions.js';
+import { WarningNotifications } from './warning-notifications.js';
 import { WebPushSender } from './web-push-sender.js';
 import { WebPushSettings } from './web-push-settings.js';
 
@@ -63,8 +64,9 @@ class NotificationsController {
     PushSubscriptions,
     AlertNotifications,
     NotificationDeliveryWorker,
+    WarningNotifications,
     { provide: PushSender, useClass: WebPushSender },
   ],
-  exports: [AlertNotifications],
+  exports: [AlertNotifications, WarningNotifications],
 })
 export class NotificationsModule {}

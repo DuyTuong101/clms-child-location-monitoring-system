@@ -167,6 +167,37 @@ const migrations = [
   ALTER TABLE notification_deliveries_v11 RENAME TO notification_deliveries;
   CREATE INDEX notification_deliveries_by_endpoint ON notification_deliveries (endpoint);
   CREATE INDEX notification_deliveries_due ON notification_deliveries (status, next_attempt_at);`,
+  `CREATE TABLE monitoring_warnings (
+    id TEXT PRIMARY KEY NOT NULL,
+    child_profile_id TEXT NOT NULL REFERENCES child_profiles (id) ON DELETE CASCADE,
+    last_position_at INTEGER,
+    opened_at INTEGER NOT NULL,
+    resolved_at INTEGER
+  ) STRICT;
+  CREATE UNIQUE INDEX monitoring_warnings_open_by_child ON monitoring_warnings (child_profile_id) WHERE resolved_at IS NULL;
+  CREATE TABLE watchdog_heartbeats (
+    id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+    beat_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE notification_deliveries_v12 (
+    alert_id TEXT REFERENCES alert_notifications (alert_id) ON DELETE CASCADE,
+    warning_id TEXT REFERENCES monitoring_warnings (id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL REFERENCES push_subscriptions (endpoint) ON DELETE CASCADE,
+    status TEXT NOT NULL CHECK (status IN ('PENDING', 'SENT', 'FAILED', 'EXPIRED')),
+    attempts INTEGER NOT NULL CHECK (attempts >= 0),
+    next_attempt_at INTEGER NOT NULL,
+    attempted_at INTEGER,
+    claimed_until INTEGER,
+    CHECK ((alert_id IS NULL) <> (warning_id IS NULL)),
+    UNIQUE (alert_id, endpoint),
+    UNIQUE (warning_id, endpoint)
+  ) STRICT;
+  INSERT INTO notification_deliveries_v12 (alert_id, endpoint, status, attempts, next_attempt_at, attempted_at)
+    SELECT alert_id, endpoint, status, attempts, next_attempt_at, attempted_at FROM notification_deliveries;
+  DROP TABLE notification_deliveries;
+  ALTER TABLE notification_deliveries_v12 RENAME TO notification_deliveries;
+  CREATE INDEX notification_deliveries_by_endpoint ON notification_deliveries (endpoint);
+  CREATE INDEX notification_deliveries_due ON notification_deliveries (status, next_attempt_at);`,
 ];
 
 @Injectable()

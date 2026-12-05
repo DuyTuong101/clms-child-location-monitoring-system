@@ -532,6 +532,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
         auth,
       });
       const expected = {
+        kind: 'OUT_OF_AREA',
         alertId,
         childId: childA,
         childName: 'Demo Child A',
@@ -988,6 +989,8 @@ describe('Out-of-area browser notifications (e2e)', () => {
       downgraded.exec(`CREATE TABLE deliveries_v9 AS
                          SELECT alert_id, endpoint, status, attempted_at FROM notification_deliveries;
                        DROP TABLE notification_deliveries;
+                       DROP TABLE watchdog_heartbeats;
+                       DROP TABLE monitoring_warnings;
                        CREATE TABLE notification_deliveries (
                          alert_id TEXT NOT NULL REFERENCES alert_notifications (alert_id) ON DELETE CASCADE,
                          endpoint TEXT NOT NULL REFERENCES push_subscriptions (endpoint) ON DELETE CASCADE,
@@ -1011,7 +1014,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
     vi.setSystemTime(start + 1000);
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 11,
+      user_version: 12,
     });
     await vi.waitFor(() => {
       expect(
@@ -1042,6 +1045,8 @@ describe('Out-of-area browser notifications (e2e)', () => {
     try {
       downgraded.exec(`ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
                        DROP TABLE notification_deliveries;
+                       DROP TABLE watchdog_heartbeats;
+                       DROP TABLE monitoring_warnings;
                        DROP TABLE alert_notifications;
                        DROP TABLE push_subscriptions;
                        PRAGMA user_version = 8;`);
@@ -1051,7 +1056,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
 
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 11,
+      user_version: 12,
     });
     await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
     await monitorChildA();

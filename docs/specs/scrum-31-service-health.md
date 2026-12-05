@@ -38,7 +38,7 @@ The Demo 1 traceability records the scope decisions. Monthly availability measur
 ### Health route
 
 - `GET /health` is public: it needs no session and works with or without a cookie. A signed-in parent's cookie does not change the response.
-- Healthy: `200` with the body `{"status":"ok"}`.
+- Healthy: `200` with the body `{"status":"ok","watchdog":"running"}` or `"watchdog":"stale"`. [SCRUM-23](scrum-23-gps-loss-warnings.md#health) added the watchdog field.
 - Unhealthy: `503` with the generic body `{"statusCode":503,"message":"Service Unavailable"}`. Nothing about the cause reaches the response.
 - Both responses carry `Cache-Control: no-store`.
 - No body ever contains a version, uptime, path, error text, count, or identifier.
