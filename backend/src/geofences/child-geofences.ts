@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { SqliteDatabase } from '../database/sqlite-database.js';
@@ -10,16 +11,15 @@ import {
   isUsableGpsTime,
   reportedPosition,
 } from '../location/gps-position.js';
-import {
-  type Circle,
-  contains as containsCircle,
-  sameCircle,
-} from './circle.js';
-import { containsPolygon, type Polygon, samePolygon } from './polygon.js';
+import { sameCircle } from './circle.js';
+import type { Geofence, GeofenceChecker } from './geofence-checker.js';
+import { samePolygon } from './polygon.js';
+import { PrimaryGeofenceChecker } from './primary-geofence-checker.js';
+import { SecondaryGeofenceChecker } from './secondary-geofence-checker.js';
 
 type OwnedChild = { parentId: string; childId: string };
+type CheckerFault = 'EXCEPTION' | 'TIMEOUT';
 type GeofenceResult = 'INSIDE' | 'OUTSIDE' | 'UNKNOWN';
-type Geofence = Circle | Polygon;
 type GeofenceRow =
   | {
       type: 'CIRCLE';
@@ -46,6 +46,8 @@ type AlertRow =
       alertUpdatedAt: number;
     }
   | { alertId: null; alertLat: null; alertLon: null; alertUpdatedAt: null };
+
+const checkerBudgetMs = 100;
 
 const shapeColumns = [
   'type',
@@ -119,9 +121,37 @@ function sameGeometry(left: Geofence, right: Geofence): boolean {
   return right.type === 'POLYGON' && samePolygon(left, right);
 }
 
+function classification(inside: boolean): GeofenceResult {
+  return inside ? 'INSIDE' : 'OUTSIDE';
+}
+
+function timedCheck(
+  checker: GeofenceChecker,
+  geofence: Geofence,
+  position: GpsPosition,
+): boolean | CheckerFault {
+  const startedAt = Date.now();
+  let answer: unknown;
+  try {
+    answer = checker.contains(geofence, position);
+  } catch {
+    return 'EXCEPTION';
+  }
+  if (Date.now() - startedAt > checkerBudgetMs) {
+    return 'TIMEOUT';
+  }
+  return typeof answer === 'boolean' ? answer : 'EXCEPTION';
+}
+
 @Injectable()
 export class ChildGeofences {
-  constructor(private readonly database: SqliteDatabase) {}
+  private readonly logger = new Logger(ChildGeofences.name);
+
+  constructor(
+    private readonly database: SqliteDatabase,
+    private readonly primaryChecker: PrimaryGeofenceChecker,
+    private readonly secondaryChecker: SecondaryGeofenceChecker,
+  ) {}
 
   get(owner: OwnedChild) {
     const row = this.database.connection
@@ -260,11 +290,12 @@ export class ChildGeofences {
       this.setResult(childId, 'UNKNOWN');
       return;
     }
-    const inside =
-      geofence.type === 'CIRCLE'
-        ? containsCircle(geofence, position)
-        : containsPolygon(geofence, position);
-    if (inside) {
+    const result = this.crossCheck(childId, geofence, position);
+    if (result === 'UNKNOWN') {
+      this.setResult(childId, 'UNKNOWN');
+      return;
+    }
+    if (result === 'INSIDE') {
       this.setResult(childId, 'INSIDE');
       this.closeAlert(childId);
       return;
@@ -283,6 +314,38 @@ export class ChildGeofences {
         position.lon,
         position.updatedAt,
       );
+  }
+
+  private crossCheck(
+    childId: string,
+    geofence: Geofence,
+    position: GpsPosition,
+  ): GeofenceResult {
+    const answers = (
+      [
+        ['primary', this.primaryChecker],
+        ['secondary', this.secondaryChecker],
+      ] as const
+    ).map(([name, checker]) => {
+      const answer = timedCheck(checker, geofence, position);
+      if (typeof answer !== 'boolean') {
+        this.logger.warn(
+          `Geofence cross-check ${answer} from the ${name} checker for child ${childId}.`,
+        );
+      }
+      return answer;
+    });
+    const [primary, secondary] = answers;
+    if (typeof primary !== 'boolean' || typeof secondary !== 'boolean') {
+      return 'UNKNOWN';
+    }
+    if (primary !== secondary) {
+      this.logger.warn(
+        `Geofence cross-check DISAGREEMENT between the primary (${classification(primary)}) and secondary (${classification(secondary)}) checkers for child ${childId}.`,
+      );
+      return 'UNKNOWN';
+    }
+    return classification(primary);
   }
 
   private setResult(childId: string, result: GeofenceResult | null): void {

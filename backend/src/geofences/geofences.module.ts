@@ -8,6 +8,8 @@ import { DatabaseModule } from '../database/sqlite-database.js';
 import { ChildGeofences } from './child-geofences.js';
 import { circleBody } from './circle.js';
 import { polygonBody } from './polygon.js';
+import { PrimaryGeofenceChecker } from './primary-geofence-checker.js';
+import { SecondaryGeofenceChecker } from './secondary-geofence-checker.js';
 
 const geofenceBody = z.discriminatedUnion('type', [circleBody, polygonBody]);
 const monitoringBody = z.strictObject({ enabled: z.boolean() });
@@ -54,7 +56,7 @@ class ChildGeofenceController {
 @Module({
   imports: [DatabaseModule],
   controllers: [ChildGeofenceController],
-  providers: [ChildGeofences],
+  providers: [ChildGeofences, PrimaryGeofenceChecker, SecondaryGeofenceChecker],
   exports: [ChildGeofences],
 })
 export class GeofencesModule {}

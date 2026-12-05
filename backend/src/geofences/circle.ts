@@ -41,7 +41,7 @@ export function sameCircle(left: Circle, right: Circle): boolean {
 
 export function contains(
   { center, radiusMeters }: Circle,
-  { lat, lon }: GpsPosition,
+  { lat, lon }: Pick<GpsPosition, 'lat' | 'lon'>,
 ): boolean {
   const longitudeDifference = longitudeSeparation(lon, center.lon);
   const latitudeScale = latitudeCosine(lat) * latitudeCosine(center.lat);

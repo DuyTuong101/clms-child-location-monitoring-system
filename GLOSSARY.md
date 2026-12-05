@@ -42,7 +42,15 @@ The parent's setting that decides whether CLMS checks the **child profile**'s po
 
 **Geofence result**
 
-What CLMS currently knows while **monitoring** is on: `INSIDE`, `OUTSIDE`, or `UNKNOWN` when no usable position is available.
+What CLMS currently knows while **monitoring** is on: `INSIDE`, `OUTSIDE`, or `UNKNOWN` when no usable position is available or the **geofence checkers** cannot confirm a classification.
+
+**Geofence checker**
+
+One independently designed way of deciding whether a position lies within a **geofence**. CLMS has two, and publishes `INSIDE` or `OUTSIDE` only when both answer in time and agree.
+
+**Checker disagreement**
+
+The two **geofence checkers** give different answers for the same position and **geofence**.
 
 **Outside episode**
 
