@@ -178,7 +178,7 @@ See the [SCRUM-26 spec](../specs/scrum-26-audit-records.md) for scope and decisi
 
 ## SCRUM-25 sign-in and request rate limits
 
-The local backend on Node.js 22.23.2 passed lint, typecheck, 1 unit test, 100 HTTP E2E tests, and build. Each new HTTP case failed before its implementation. Review found that concurrent wrong passwords all received `401`; the concurrency case failed until attempts were reserved before password verification. A compiled-API smoke test used port 3102 and an isolated SQLite file.
+The local backend on Node.js 22.23.2 passed lint, typecheck, 1 unit test, 100 HTTP E2E tests, and build. After rebasing onto SCRUM-26 (`a36d633`), it passed again with 110 HTTP E2E tests. Each new HTTP case failed before its implementation. Review found that concurrent wrong passwords all received `401`; the concurrency case failed until attempts were reserved before password verification. A compiled-API smoke test used port 3102 and an isolated SQLite file.
 
 | Status | Check | Observed result |
 | --- | --- | --- |
