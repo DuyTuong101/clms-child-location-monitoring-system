@@ -11,6 +11,7 @@ import {
   isUsableGpsTime,
   reportedPosition,
 } from '../location/gps-position.js';
+import { AlertNotifications } from '../notifications/alert-notifications.js';
 import { sameCircle } from './circle.js';
 import type { Geofence, GeofenceChecker } from './geofence-checker.js';
 import { samePolygon } from './polygon.js';
@@ -125,6 +126,19 @@ function classification(inside: boolean): GeofenceResult {
   return inside ? 'INSIDE' : 'OUTSIDE';
 }
 
+function currentResult(
+  stored: GeofenceResult | null,
+  positionUpdatedAt: number | null,
+): GeofenceResult | null {
+  if (stored === null) {
+    return null;
+  }
+  return positionUpdatedAt === null ||
+    !isUsableGpsTime(positionUpdatedAt, Date.now())
+    ? 'UNKNOWN'
+    : stored;
+}
+
 function timedCheck(
   checker: GeofenceChecker,
   geofence: Geofence,
@@ -151,6 +165,7 @@ export class ChildGeofences {
     private readonly database: SqliteDatabase,
     private readonly primaryChecker: PrimaryGeofenceChecker,
     private readonly secondaryChecker: SecondaryGeofenceChecker,
+    private readonly notifications: AlertNotifications,
   ) {}
 
   get(owner: OwnedChild) {
@@ -178,12 +193,7 @@ export class ChildGeofences {
 
     const geofence = row.type === null ? null : toGeofence(row);
     const monitoringEnabled = row.result !== null;
-    const result =
-      monitoringEnabled &&
-      (row.positionUpdatedAt === null ||
-        !isUsableGpsTime(row.positionUpdatedAt, Date.now()))
-        ? 'UNKNOWN'
-        : row.result;
+    const result = currentResult(row.result, row.positionUpdatedAt);
     const activeAlert =
       result === 'OUTSIDE' && row.alertId !== null
         ? {
@@ -203,6 +213,44 @@ export class ChildGeofences {
       result,
       activeAlert,
     };
+  }
+
+  openAlerts(parentId: string) {
+    const rows = this.database.connection
+      .prepare(
+        `SELECT profile.id AS childId, profile.display_name AS childName,
+                geofence.result, position.updated_at AS positionUpdatedAt,
+                alert.id AS alertId, alert.lat AS alertLat, alert.lon AS alertLon,
+                alert.updated_at AS alertUpdatedAt
+         FROM child_profiles AS profile
+         JOIN child_geofences AS geofence ON geofence.child_profile_id = profile.id
+         JOIN child_open_geofence_alerts AS alert ON alert.child_profile_id = profile.id
+         LEFT JOIN child_latest_locations AS position ON position.child_profile_id = profile.id
+         WHERE profile.parent_id = ?
+         ORDER BY profile.display_name, profile.id`,
+      )
+      .all(parentId) as Array<
+      Extract<AlertRow, { alertId: string }> & {
+        childId: string;
+        childName: string;
+        result: GeofenceResult | null;
+        positionUpdatedAt: number | null;
+      }
+    >;
+    return rows
+      .filter(
+        (row) => currentResult(row.result, row.positionUpdatedAt) === 'OUTSIDE',
+      )
+      .map((row) => ({
+        id: row.alertId,
+        childId: row.childId,
+        childName: row.childName,
+        location: reportedPosition({
+          lat: row.alertLat,
+          lon: row.alertLon,
+          updatedAt: row.alertUpdatedAt,
+        }),
+      }));
   }
 
   save(owner: OwnedChild, geofence: Geofence) {
@@ -301,19 +349,17 @@ export class ChildGeofences {
       return;
     }
     this.setResult(childId, 'OUTSIDE');
-    this.database.connection
+    const alertId = randomUUID();
+    const opened = this.database.connection
       .prepare(
         `INSERT INTO child_open_geofence_alerts (child_profile_id, id, lat, lon, updated_at)
          VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (child_profile_id) DO NOTHING`,
       )
-      .run(
-        childId,
-        randomUUID(),
-        position.lat,
-        position.lon,
-        position.updatedAt,
-      );
+      .run(childId, alertId, position.lat, position.lon, position.updatedAt);
+    if (opened.changes > 0) {
+      this.notifications.record({ alertId, childId, position });
+    }
   }
 
   private crossCheck(

@@ -21,9 +21,12 @@ import { TooManyRequestsException } from './rate-limits/too-many-requests.except
 export const PARENT_AUTH_ROUTE = 'auth';
 export const CHILDREN_ROUTE = 'children';
 export const HEALTH_ROUTE = 'health';
-const parentApiPaths = [PARENT_AUTH_ROUTE, CHILDREN_ROUTE].map(
-  (route) => `/${route}`,
-);
+export const NOTIFICATIONS_ROUTE = 'notifications';
+const parentApiPaths = [
+  PARENT_AUTH_ROUTE,
+  CHILDREN_ROUTE,
+  NOTIFICATIONS_ROUTE,
+].map((route) => `/${route}`);
 const noStorePaths = [...parentApiPaths, `/${HEALTH_ROUTE}`];
 
 @Catch()
