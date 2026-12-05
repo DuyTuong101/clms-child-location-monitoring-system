@@ -143,4 +143,67 @@ describe('Rate limits (e2e)', () => {
         .expect('Retry-After', String(loginWindow / 1_000));
     });
   });
+
+  describe('parent API requests', () => {
+    let cookieA: string;
+    let cookieB: string;
+
+    async function signIn(parent: typeof parentA): Promise<string> {
+      return readSessionCookie(await login(parent).expect(200)).split(';')[0];
+    }
+
+    beforeEach(async () => {
+      vi.stubEnv('CLMS_RATE_LIMIT_PARENT_REQUESTS', '3');
+      await startApp();
+      await client().post('/auth/register').send(parentA).expect(201);
+      await client().post('/auth/register').send(parentB).expect(201);
+      cookieA = await signIn(parentA);
+      cookieB = await signIn(parentB);
+    });
+
+    it('refuses a signed-in parent over the limit across routes until the window passes', async () => {
+      await client().get('/children').set('Cookie', cookieA).expect(200);
+      await client().get('/children').set('Cookie', cookieA).expect(200);
+      await client()
+        .get('/children/unknown-child')
+        .set('Cookie', cookieA)
+        .expect(404);
+
+      await client()
+        .get('/children')
+        .set('Cookie', cookieA)
+        .expect(429, tooManyRequests)
+        .expect('Retry-After', '60')
+        .expect('Cache-Control', 'no-store');
+      await client().get('/children').set('Cookie', cookieB).expect(200);
+      await client().get('/children').expect(401);
+
+      vi.setSystemTime(start + 60_000);
+      await client().get('/children').set('Cookie', cookieA).expect(200);
+    });
+  });
+
+  describe('anonymous requests', () => {
+    it('refuses anonymous requests over the limit while signed-in parents continue', async () => {
+      vi.stubEnv('CLMS_RATE_LIMIT_ANONYMOUS_REQUESTS', '3');
+      await startApp();
+      await client().post('/auth/register').send(parentA).expect(201);
+      const cookieA = readSessionCookie(await login(parentA).expect(200)).split(
+        ';',
+      )[0];
+      await client().post('/auth/register').send(parentB).expect(201);
+
+      await login(parentB)
+        .expect(429, tooManyRequests)
+        .expect('Retry-After', '60');
+      await client()
+        .post('/auth/register')
+        .send(unregistered)
+        .expect(429, tooManyRequests);
+      await client().get('/children').set('Cookie', cookieA).expect(200);
+
+      vi.setSystemTime(start + 60_000);
+      await login(parentB).expect(200);
+    });
+  });
 });
