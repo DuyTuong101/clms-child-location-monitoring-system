@@ -1,6 +1,6 @@
 # SCRUM-17 street map with Leaflet and OpenStreetMap
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 
@@ -74,7 +74,7 @@ After all slices are green, run the frontend lint, unit tests, build, and all sm
 
 Open the website in one interactive Chrome session with real tiles and drive the three location statuses with controlled GPS through the webhook fixture. Confirm the attribution at 390 px and “Center on latest location”, and draw, save, and reload both geofence shapes on the street map.
 
-Before CLMS pins the new frontend, rehearse briefly with a real phone through Arduino Cloud, Apps Script, and ngrok, following the [SCRUM-16 live rehearsal](scrum-16-out-of-area-alerts-demo-rehearsal.md#live-rehearsal) setup and cleanup. Pair the phone, watch the marker move, stop reports to see “Last known location”, and walk out of a saved circle and back.
+Before the Demo 1 recording, rehearse briefly with a real phone through Arduino Cloud, Apps Script, and ngrok, following the [SCRUM-16 live rehearsal](scrum-16-out-of-area-alerts-demo-rehearsal.md#live-rehearsal) setup and cleanup. Pair the phone, watch the marker move, stop reports to see “Last known location”, and walk out of a saved circle and back.
 
 Record the tested revisions and results in a SCRUM-17 section of the [Demo 1 acceptance checklist](../acceptance/clms-demo-1.md). Name frontend `3dd67ed` as the fallback revision for Demo 1.
 
@@ -90,4 +90,4 @@ Record the tested revisions and results in a SCRUM-17 section of the [Demo 1 acc
 
 ## Further Notes
 
-Deliver in order: this spec, a separate CLMS-FE pull request, then a CLMS pull request that pins the tested frontend revision and records acceptance. CLMS pins the new frontend only after every check, the localhost acceptance, and the short phone rehearsal pass, so the Demo 1 recording can always fall back to frontend `3dd67ed`. The [SCRUM-17 issue](https://clms-ase.atlassian.net/browse/SCRUM-17) tracks acceptance.
+Deliver in order: this spec, a separate CLMS-FE pull request, then a CLMS pull request that pins the tested frontend revision and records acceptance. CLMS pins the merged frontend once every check and the localhost acceptance pass. The phone rehearsal runs with the SCRUM-16 live rehearsal, and if it fails, the Demo 1 recording falls back to frontend `3dd67ed`. The [SCRUM-17 issue](https://clms-ase.atlassian.net/browse/SCRUM-17) tracks acceptance.
