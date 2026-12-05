@@ -71,7 +71,7 @@ Migration 10 rebuilds `notification_deliveries` with an attempt count, the next 
 
 - renumbers its migration and adds a nullable `claimed_until` lease column to `notification_deliveries`;
 - replaces the worker's in-memory claim with a shared database claim: inside `BEGIN IMMEDIATE`, set `claimed_until` on a `PENDING` row whose lease is empty or past, send only when that update changed the row, and clear the lease with the outcome;
-- lets both senders retry warning deliveries with the same claim, and expires a warning delivery once its warning has `resolved_at` set or one hour has passed;
+- lets both senders retry warning deliveries with the same claim, and expires a warning delivery once its warning has `resolved_at` set or one hour has passed, and limits the closed-alert expiry check to alert deliveries, since a warning delivery has no `alert_id`;
 - adds the HTTP E2E test for warning retry.
 
 ### Website
