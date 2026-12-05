@@ -12,7 +12,9 @@ npm ci
 npm run start:dev
 ```
 
-Open `http://localhost:3000/` and check that the loopback API returns `Hello World!`.
+Open `http://localhost:3000/health` and check that the loopback API returns
+`{"status":"ok"}`. It returns `503` when the SQLite database is unusable. See the
+[SCRUM-31 spec](../docs/specs/scrum-31-service-health.md#health-route).
 Set `PORT` to change the port. Startup creates and migrates the SQLite file at
 `.data/clms-demo-1.sqlite` relative to `backend/`, in write-ahead logging mode
 with `-wal` and `-shm` files beside it. Set `CLMS_DB_PATH` to use

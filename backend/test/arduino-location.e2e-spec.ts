@@ -384,16 +384,18 @@ describe('Arduino GPS and paired location (e2e)', () => {
       otherReport('other-unlisted', secondPosition.updatedAt),
     ).expect(403, { statusCode: 403, message: 'Forbidden' });
     await readLocation(childB, otherCookie).expect(200, otherLocation);
-    await sendReport(
-      reportAt('demo-listed', secondPosition.updatedAt),
-    ).expect(204, '');
+    await sendReport(reportAt('demo-listed', secondPosition.updatedAt)).expect(
+      204,
+      '',
+    );
 
     vi.stubEnv('CLMS_ARDUINO_WEBHOOK_DEVICE_ID', ' , ,');
     await app.close();
     await startApp();
-    await sendReport(
-      reportAt('no-devices', '2026-01-01T00:00:01.500Z'),
-    ).expect(404, { statusCode: 404, message: 'Not Found' });
+    await sendReport(reportAt('no-devices', '2026-01-01T00:00:01.500Z')).expect(
+      404,
+      { statusCode: 404, message: 'Not Found' },
+    );
   });
 
   it('accepts GPS while another connection is reading the database', async () => {

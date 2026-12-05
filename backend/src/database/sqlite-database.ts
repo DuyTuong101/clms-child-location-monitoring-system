@@ -3,6 +3,8 @@ import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Injectable, Module, type OnModuleDestroy } from '@nestjs/common';
 
+export type DatabaseHealth = 'usable' | 'unreadable' | 'unexpected-schema';
+
 type Synchronous<T> = T extends PromiseLike<unknown> ? never : T;
 
 const migrations = [
@@ -161,15 +163,31 @@ export class SqliteDatabase implements OnModuleDestroy {
     }
   }
 
+  health(): DatabaseHealth {
+    try {
+      return this.schemaVersion() === migrations.length
+        ? 'usable'
+        : 'unexpected-schema';
+    } catch {
+      return 'unreadable';
+    }
+  }
+
   onModuleDestroy(): void {
-    this.connection.close();
+    if (this.connection.isOpen) {
+      this.connection.close();
+    }
+  }
+
+  private schemaVersion(): number {
+    return Number(
+      this.connection.prepare('PRAGMA user_version').get()?.user_version,
+    );
   }
 
   private migrate(): void {
     this.transaction(() => {
-      const version = Number(
-        this.connection.prepare('PRAGMA user_version').get()?.user_version,
-      );
+      const version = this.schemaVersion();
       if (version > migrations.length) {
         throw new Error('The SQLite database uses a newer schema version.');
       }
