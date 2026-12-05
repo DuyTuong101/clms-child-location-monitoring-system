@@ -67,7 +67,12 @@ Migration 10 rebuilds `notification_deliveries` with an attempt count, the next 
 
 ### GPS-loss warnings
 
-The worker retries every row in `notification_deliveries` regardless of what produced it. [SCRUM-23](https://clms-ase.atlassian.net/browse/SCRUM-23) records GPS-loss warning deliveries in the same table, and a warning delivery expires when its warning is resolved. Whichever of SCRUM-23 and SCRUM-24 merges second renumbers its migration, makes the worker build the payload and the expiry check for each kind, and adds the HTTP E2E test for warning retry.
+[SCRUM-23](https://clms-ase.atlassian.net/browse/SCRUM-23) records GPS-loss warning deliveries in the same table, and its separate watchdog process sends them, so a stopped backend cannot silence a warning. Until both tickets are merged, the backend worker sends only out-of-area alert deliveries and the watchdog sends only warning deliveries. Whichever of the two merges second:
+
+- renumbers its migration and adds a nullable `claimed_until` lease column to `notification_deliveries`;
+- replaces the worker's in-memory claim with a shared database claim: inside `BEGIN IMMEDIATE`, set `claimed_until` on a `PENDING` row whose lease is empty or past, send only when that update changed the row, and clear the lease with the outcome;
+- lets both senders retry warning deliveries with the same claim, and expires a warning delivery once its warning has `resolved_at` set or one hour has passed;
+- adds the HTTP E2E test for warning retry.
 
 ### Website
 
@@ -93,7 +98,7 @@ Test behavior at the HTTP boundary. Observe red before green for each slice.
 
 - A second notification provider, email, SMS, or the watchdog's independent warning channel from Answer 7.
 - Showing delivery status to parents or an operator screen.
-- Multiple backend processes sharing one database.
+- Multiple backend processes sharing one database, apart from the SCRUM-23 watchdog described above.
 - Creating GPS-loss warnings (SCRUM-23).
 
 ## Further Notes
