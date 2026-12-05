@@ -532,6 +532,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
         auth,
       });
       const expected = {
+        kind: 'OUT_OF_AREA',
         alertId,
         childId: childA,
         childName: 'Demo Child A',
@@ -1042,6 +1043,8 @@ describe('Out-of-area browser notifications (e2e)', () => {
     try {
       downgraded.exec(`ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
                        DROP TABLE notification_deliveries;
+                       DROP TABLE watchdog_heartbeats;
+                       DROP TABLE monitoring_warnings;
                        DROP TABLE alert_notifications;
                        DROP TABLE push_subscriptions;
                        PRAGMA user_version = 8;`);
@@ -1051,7 +1054,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
 
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 11,
+      user_version: 12,
     });
     await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
     await monitorChildA();

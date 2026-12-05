@@ -48,6 +48,14 @@ type AlertRow =
     }
   | { alertId: null; alertLat: null; alertLon: null; alertUpdatedAt: null };
 
+type WarningRow =
+  | {
+      warningId: string;
+      warningOpenedAt: number;
+      warningLastFixAt: number | null;
+    }
+  | { warningId: null; warningOpenedAt: null; warningLastFixAt: null };
+
 const checkerBudgetMs = 100;
 
 const shapeColumns = [
@@ -173,16 +181,20 @@ export class ChildGeofences {
       .prepare(
         `SELECT geofence.*, position.updated_at AS positionUpdatedAt,
                 alert.id AS alertId, alert.lat AS alertLat, alert.lon AS alertLon,
-                alert.updated_at AS alertUpdatedAt
+                alert.updated_at AS alertUpdatedAt, warning.id AS warningId,
+                warning.opened_at AS warningOpenedAt, warning.last_fix_at AS warningLastFixAt
          FROM child_profiles AS profile
          LEFT JOIN child_geofences AS geofence ON geofence.child_profile_id = profile.id
          LEFT JOIN child_latest_locations AS position ON position.child_profile_id = profile.id
          LEFT JOIN child_open_geofence_alerts AS alert ON alert.child_profile_id = geofence.child_profile_id
+         LEFT JOIN monitoring_warnings AS warning
+           ON warning.child_profile_id = profile.id AND warning.resolved_at IS NULL
          WHERE profile.id = $childId AND profile.parent_id = $parentId`,
       )
       .get(owner) as
       | ((GeofenceRow | { type: null }) &
-          AlertRow & {
+          AlertRow &
+          WarningRow & {
             result: GeofenceResult | null;
             positionUpdatedAt: number | null;
           })
@@ -206,12 +218,24 @@ export class ChildGeofences {
             }),
           }
         : null;
+    const monitoringWarning =
+      monitoringEnabled && row.warningId !== null
+        ? {
+            id: row.warningId,
+            startedAt: new Date(row.warningOpenedAt).toISOString(),
+            lastUpdatedAt:
+              row.warningLastFixAt === null
+                ? null
+                : new Date(row.warningLastFixAt).toISOString(),
+          }
+        : null;
     return {
       childId: owner.childId,
       geofence,
       monitoringEnabled,
       result,
       activeAlert,
+      monitoringWarning,
     };
   }
 
@@ -296,6 +320,7 @@ export class ChildGeofences {
       } else {
         this.setResult(owner.childId, null);
         this.closeAlert(owner.childId);
+        this.endInterruption(owner.childId);
       }
       return this.get(owner);
     });
@@ -308,6 +333,7 @@ export class ChildGeofences {
         'Accepted GPS must be evaluated in the ingestion transaction.',
       );
     }
+    this.endInterruption(childId);
     const row = connection
       .prepare(
         `SELECT * FROM child_geofences WHERE child_profile_id = ? AND result IS NOT NULL`,
@@ -408,6 +434,15 @@ export class ChildGeofences {
         `UPDATE child_geofences SET result = ? WHERE child_profile_id = ?`,
       )
       .run(result, childId);
+  }
+
+  private endInterruption(childId: string): void {
+    this.database.connection
+      .prepare(
+        `UPDATE monitoring_warnings SET resolved_at = ?
+         WHERE child_profile_id = ? AND resolved_at IS NULL`,
+      )
+      .run(Date.now(), childId);
   }
 
   private closeAlert(childId: string): void {
