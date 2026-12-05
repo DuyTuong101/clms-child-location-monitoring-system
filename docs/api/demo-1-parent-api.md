@@ -79,6 +79,7 @@ Responses use `Cache-Control: no-store` and omit credentials from JSON bodies. T
 | `403` | The backend refused a cross-origin write. |
 | `404` | The profile ID is unknown to the authenticated parent. A profile owned by another parent returns this same response. |
 | `409` | The email is already registered, a valid code conflicts with an existing pairing, or monitoring requires a saved geofence. |
+| `429` | Too many failed sign-ins for the account or client, or too many requests from the parent or anonymous client. Wait the whole seconds in `Retry-After`. The body is `{"statusCode":429,"message":"Too Many Requests"}`. See the [SCRUM-25 limits](../specs/scrum-25-rate-limits.md#implementation-decisions). |
 
 ## Read audit records
 
