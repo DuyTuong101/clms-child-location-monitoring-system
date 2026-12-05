@@ -264,7 +264,7 @@ CLMS pins frontend `394683b3418dcbd0d7df505fdb7f06d02bb8c6ff`, the merge of PR #
 
 ## SCRUM-21 create a child profile from the dashboard
 
-Verified CLMS-FE revision `a584c0d0d6d1758827e54ff2c249dfe3d6659455` against the compiled backend of this branch on Node.js 22.23.2, with headless Chrome, fictitious parents, isolated SQLite files, and intercepted map tiles. Backend lint, typecheck, 58 unit tests, 134 HTTP E2E tests, and build passed. Frontend lint, 28 unit tests, and build passed, and the SCRUM-13 to SCRUM-19 and SCRUM-21 browser suites passed.
+Verified CLMS-FE revision `9b86040dc557b904c98dc65e299e58fdfae4b25a`, rebased on the SCRUM-20 merge, against the compiled backend of this branch on Node.js 22.23.2, with headless Chrome, fictitious parents, isolated SQLite files, and intercepted map tiles. Backend lint, typecheck, 58 unit tests, 134 HTTP E2E tests, and build passed. Frontend lint, 31 unit tests, and build passed, and the SCRUM-13 to SCRUM-21 browser suites passed.
 
 | Status | Check | Observed result |
 | --- | --- | --- |
