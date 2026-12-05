@@ -14,7 +14,8 @@ npm run start:dev
 
 Open `http://localhost:3000/` and check that the loopback API returns `Hello World!`.
 Set `PORT` to change the port. Startup creates and migrates the SQLite file at
-`.data/clms-demo-1.sqlite` relative to `backend/`. Set `CLMS_DB_PATH` to use
+`.data/clms-demo-1.sqlite` relative to `backend/`, in write-ahead logging mode
+with `-wal` and `-shm` files beside it. Set `CLMS_DB_PATH` to use
 another local file. To tune sign-in and request limits, set the variables in the
 [SCRUM-25 configuration table](../docs/specs/scrum-25-rate-limits.md#configuration).
 
@@ -30,4 +31,5 @@ npm run start:prod
 - Run `npm run test:e2e` from `backend/` to check API behavior. See the [Backend CI workflow](../.github/workflows/backend-ci.yml) for the full check sequence.
 - Keep Vite 8's TypeScript path resolution enabled in Vitest so Nest-generated aliases resolve in tests.
 - To seed demo profiles or connect the website, use the [parent API handoff](../docs/api/demo-1-parent-api.md).
+- To measure GPS-to-result latency under load, run `npm run build`, then `npm run load:gps-latency`. The [SCRUM-29 spec](../docs/specs/scrum-29-gps-latency-load.md#command) describes the options and output.
 - To test real GPS on your own phone and backend, follow the [independent webhook setup](../docs/integrations/arduino-gps-webhook.md#run-the-live-demo-receiver-on-windows).

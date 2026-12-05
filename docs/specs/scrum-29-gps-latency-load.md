@@ -1,6 +1,6 @@
 # SCRUM-29 GPS-to-result latency under load
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 
@@ -68,6 +68,10 @@ A single repeatable command starts the compiled backend in its own process with 
 - Register and sign-in make 200 anonymous requests from loopback, which share one bucket. The command sets `CLMS_RATE_LIMIT_ANONYMOUS_REQUESTS` to 1000 for the backend under test. Every other [SCRUM-25 limit](scrum-25-rate-limits.md#load-testing-scrum-29) keeps its default: one report per second per device is a tenth of the device limit, and polling is 60 requests per minute per parent against a limit of 300.
 - Every `429` counts as an error. The command prints each rate-limit variable's value with the results.
 
+### Database journal
+
+The first 100-device run failed with a GPS-to-result p95 near 2.9 seconds. Every request commits to SQLite: ingestion in its transaction, and each parent read when the session's last activity time is updated. With the default rollback journal, each commit costs several disk flushes and blocks while another connection reads, so about 200 commits per second saturated the single-threaded backend. The backend now opens its database in write-ahead logging mode and keeps full synchronous commits. Commits need fewer flushes, durability is unchanged, and readers such as the operator commands no longer block ingestion.
+
 ### Command
 
 - `npm run load:gps-latency` runs the compiled command after `npm run build`, from `backend/`. It accepts the options in the load table.
@@ -85,6 +89,7 @@ Observe red before green for each slice. A good test drives CLMS through HTTP, a
 | 1. Webhook device list | With two devices listed, each paired device's report answers `204` and its owner reads the new position. An unlisted paired device answers `403` and its stored position stays intact. Entries with surrounding spaces match, empty entries are ignored, and a list with no usable entries leaves the receiver answering `404`. |
 | 2. Load report | A run with four devices, a one-second warm-up, and a three-second measured period returns a GPS-to-result sample count equal to devices times measured seconds within one report per device, a parent read sample count above zero, ordered percentiles no greater than the maximum, zero errors, and a passing verdict. Every device passes the final read check, and both geofence shapes ran. |
 | 3. Errors fail the run | A run that includes a device missing from the backend's device list reports that device's `403` responses under status `403`, reports its read mismatch, and returns a failing verdict. |
+| 4. Readers do not block ingestion | While another database connection holds an open read transaction, a paired device's report answers `204` and its owner reads the new position. |
 
 The 100-device run takes about two minutes, so it runs by hand rather than in CI. Record it in the acceptance checklist.
 
@@ -94,7 +99,7 @@ After all slices are green, run the backend lint, typecheck, unit tests, HTTP E2
 
 - Latency outside CLMS: Arduino Cloud, Apps Script, the tunnel, and Caddy.
 - Out-of-area alert delivery to the parent, durable alerts, and warnings (SCRUM-24).
-- Several backend instances, a shared database, or tuning SQLite for throughput.
+- Several backend instances, a shared database, or further SQLite tuning such as relaxed synchronous commits.
 - Running the load test in CI or against the public tunnel.
 - Availability and reliability measurement (SCRUM-28).
 

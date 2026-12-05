@@ -232,3 +232,15 @@ Recorded before the measured run. See the [SCRUM-29 spec](../specs/scrum-29-gps-
 - **Excluded:** Arduino Cloud, Apps Script, the tunnel, Caddy, and the website's two-second poll interval.
 - **Load:** 100 paired devices with monitoring on, one report per second each, 10 s warm-up and 60 s measured. Half use a circular geofence and half a four-point geofence. Each device alternates inside and outside every 10 reports. Each parent polls location and geofence every 2 s.
 - **Target:** GPS-to-result p95 under one second with no errors.
+
+Measured on 2026-12-05 with `npm run load:gps-latency` on Windows 11, Node.js 22.23.2, and an Intel Core i9-14900HX with 32 logical CPUs. The backend ran as a separate process on port 3106 with a temporary SQLite file. All rate limits kept their defaults except `CLMS_RATE_LIMIT_ANONYMOUS_REQUESTS=1000` for setup. Backend lint, typecheck, 15 unit tests, 126 HTTP E2E tests, and build passed. Each new HTTP case failed before its implementation. The error-counting case passed on its first run, and a mutation that dropped status counting made it fail.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Fail, fixed | 100 devices, rollback journal | Two runs gave GPS-to-result p50 2,256 and 2,735 ms, p95 2,820 and 2,915 ms, p99 3,703 and 3,100 ms, and maximum 4,989 and 5,007 ms. Parent reads had a p95 near 2.9 s. Up to 140 reports arrived more than five seconds old and answered `400`, and up to 1,172 requests timed out. Every commit flushed the rollback journal, so about 200 commits per second saturated the backend. With 25, 50, and 75 devices, p95 stayed under 30 ms with no errors. |
+| Pass | 100 devices, write-ahead logging | 6,001 measured reports gave GPS-to-result p50 8.6 ms, p95 21.1 ms, p99 24.9 ms, and maximum 41.7 ms. 6,000 parent reads gave p50 7.8 ms, p95 20.2 ms, p99 24.1 ms, and maximum 36.7 ms. No request failed and no `429` occurred. All 100 owners read the newest accepted report and the matching `INSIDE` or `OUTSIDE` result and alert. The command exited with code 0. |
+| Pass | Readers and ingestion | While another connection held an open read transaction, a report answered `204` and its owner read the new position. |
+| Pass | Webhook device list | Two comma-separated devices with surrounding spaces and an empty entry each reported successfully. An unlisted paired device received `403` and its position stayed intact. A list with no usable entries kept the receiver answering `404`. |
+| Pending | Integrated verification | Run Backend CI on the merged revision. |
+
+The figures cover CLMS only. Arduino Cloud, Apps Script, the tunnel, and Caddy add their own delay before a report reaches the backend. [SCRUM-29](https://clms-ase.atlassian.net/browse/SCRUM-29) tracks acceptance.

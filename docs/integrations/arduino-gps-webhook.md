@@ -22,7 +22,7 @@ Thing-level **Data Forwarding** sends an HTTP `POST` with `Content-Type: applica
 
 ## Ingress authentication
 
-Use `POST /webhooks/arduino/gps/<token>` over HTTPS. Set `CLMS_ARDUINO_WEBHOOK_TOKEN` to 32 random bytes encoded as unpadded base64url and `CLMS_ARDUINO_WEBHOOK_DEVICE_ID` to the prepared phone's Arduino device ID. The receiver requires both settings and checks the token before parsing JSON. The payload `device_id` must match the configured device. Both IDs must match an approved pairing and its registered Thing in SQLite. The pairing provides the destination child profile.
+Use `POST /webhooks/arduino/gps/<token>` over HTTPS. Set `CLMS_ARDUINO_WEBHOOK_TOKEN` to 32 random bytes encoded as unpadded base64url and `CLMS_ARDUINO_WEBHOOK_DEVICE_ID` to the prepared phone's Arduino device ID. To accept several devices, separate their IDs with commas. Spaces around each ID and empty entries are ignored. The receiver requires the token and at least one device ID and checks the token before parsing JSON. The payload `device_id` must match a configured device. Both IDs must match an approved pairing and its registered Thing in SQLite. The pairing provides the destination child profile.
 
 Treat the full webhook URL as a bearer credential. Keep request paths and bodies out of logs, shell command arguments, and shared evidence. Cloudflare terminates public HTTPS, carries traffic over its tunnel to `cloudflared`, and forwards it over loopback through Caddy to NestJS. The parent API stays on localhost.
 
