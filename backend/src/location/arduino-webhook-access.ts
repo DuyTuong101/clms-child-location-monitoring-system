@@ -14,16 +14,19 @@ export function isArduinoWebhookPath(path: string): boolean {
 @Injectable()
 export class ArduinoWebhookAccess {
   private readonly token: Buffer | undefined;
-  private readonly deviceId: string | undefined;
+  private readonly deviceIds = new Set<string>();
 
   constructor() {
     const token = process.env.CLMS_ARDUINO_WEBHOOK_TOKEN;
-    const deviceId = process.env.CLMS_ARDUINO_WEBHOOK_DEVICE_ID;
-    if (token && /^[A-Za-z0-9_-]{43}$/.test(token) && deviceId?.trim()) {
+    const deviceIds = (process.env.CLMS_ARDUINO_WEBHOOK_DEVICE_ID ?? '')
+      .split(',')
+      .map((deviceId) => deviceId.trim())
+      .filter((deviceId) => deviceId.length > 0);
+    if (token && /^[A-Za-z0-9_-]{43}$/.test(token) && deviceIds.length > 0) {
       const decoded = Buffer.from(token, 'base64url');
       if (decoded.toString('base64url') === token) {
         this.token = Buffer.from(token);
-        this.deviceId = deviceId;
+        this.deviceIds = new Set(deviceIds);
       }
     }
   }
@@ -47,6 +50,6 @@ export class ArduinoWebhookAccess {
   };
 
   permitsDevice(deviceId: string): boolean {
-    return deviceId === this.deviceId;
+    return this.deviceIds.has(deviceId);
   }
 }
