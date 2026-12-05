@@ -79,7 +79,7 @@ Only the GPS report path during active monitoring is measured. The immediate che
 
 The oracle is written from the SCRUM-10 and SCRUM-11 rules and uses algorithms different from both geofence checkers.
 
-- Circle: the central angle from the 3D chord between unit vectors on a sphere of mean radius 6,371,008.8 m. Distance up to the radius is `INSIDE`.
+- Circle: the central angle from the 3D chord between unit vectors on a sphere of mean radius 6,371,008.8 m. Distance below the radius is `INSIDE`. A distance within 1 µm of the radius is undecided, because the chord formula cannot settle it. The generator never produces an undecided case.
 - Four-point: unwrap longitude along each edge by its shortest displacement, choose a diagonal that lies inside the shape, split it into two triangles, and test the point against each triangle with orientation signs. All arithmetic uses exact rationals built with `BigInt` from each coordinate's shortest round-trip decimal. A point with no equivalent longitude in the unwrapped interval is `OUTSIDE`. Vertices and edge points are `INSIDE`.
 
 ### Generator
@@ -109,7 +109,7 @@ Run each slice in order. Observe a failing assertion for the new behavior, imple
 
 | Slice | Observable completion criteria |
 | --- | --- |
-| 1. Oracle | Unit tests label interior, exterior, and boundary circle positions, including an equatorial circle with a meridian boundary point and an antimeridian circle. They label every SCRUM-11 four-point reference case: diagonal edge, vertices, concave, straight-through vertex, antimeridian, and smallest decimal scale. |
+| 1. Oracle | Unit tests label interior, exterior, and boundary circle positions, including an antimeridian circle and a polar circle. Points on the boundary of an equatorial circle through one degree of longitude are undecided. They label every SCRUM-11 four-point reference case: diagonal edge, vertices, concave, straight-through vertex, antimeridian, and smallest decimal scale. |
 | 2. Independence | A unit test fails when a harness module imports anything outside the allowed set and passes on the current harness. |
 | 3. Generator | The same seed yields identical cases, and different seeds differ. The category proportions match the table exactly. Every four-point shape passes the oracle's validity checks. Every circle position is at least 1 mm from the boundary, and every label matches its category. |
 | 4. Report | Given synthetic observations, the report computes both rates, applies the 99.9% threshold at its boundary, lists every mismatch, and lists false alerts. |
