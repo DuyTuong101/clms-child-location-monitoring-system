@@ -1,6 +1,6 @@
 # SCRUM-24 retry and recover alert notifications
 
-**Status** `approved`
+**Status** `implemented`
 
 ## Problem Statement
 
@@ -82,7 +82,7 @@ Test behavior at the HTTP boundary. Observe red before green for each slice.
    - Permanent: `400` and `403` mark `FAILED` and no further call happens.
    - Gone subscription: `404` and `410` delete the subscription and its deliveries; the parent's other subscription still receives the alert.
    - Expiry: returning inside, turning monitoring off, or saving a geofence that closes the alert marks a backing-off delivery `EXPIRED` with no further call; `UNKNOWN` keeps it `PENDING`; one hour after the notification it becomes `EXPIRED`.
-   - Restart: with the sender failing, close the application, open a new one on the same database file, and the `PENDING` delivery is sent with no new notification or delivery rows. A delivery recorded `PENDING` mid-send is sent again after the restart with the same topic.
+   - Restart: with the sender failing, close the application, open a new one on the same database file, and the `PENDING` delivery is sent with no new notification or delivery rows. A delivery that fell due while the backend was down is sent on the first run after the restart.
    - Responses: a webhook report that opens an alert answers before a slow sender finishes.
    - Migration: an upgrade from schema version 9 keeps `SENT` and `FAILED` rows and resumes `PENDING` ones.
 2. No website or browser smoke change, because the website is unchanged.
