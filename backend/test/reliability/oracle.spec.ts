@@ -1,4 +1,8 @@
-import { type OracleShape, expectedResult } from './oracle.js';
+import {
+  type OracleShape,
+  expectedResult,
+  isSimpleFourPoint,
+} from './oracle.js';
 
 type LonLat = readonly [lon: number, lat: number];
 
@@ -159,5 +163,18 @@ describe('reliability oracle', () => {
       expectedResult(shape, { lat, lon }),
     ]);
     expect(observed).toEqual(cases);
+  });
+
+  it.each([
+    { name: 'a convex square', points: [[0, 0], [1, 0], [1, 1], [0, 1]], simple: true },
+    { name: 'a concave dart', points: [[0, 0], [6, 0], [2, 2], [0, 6]], simple: true },
+    { name: 'an antimeridian rectangle', points: [[179.9, 10], [-179.9, 10], [-179.9, 11], [179.9, 11]], simple: true },
+    { name: 'a bow tie', points: [[0, 0], [1, 1], [1, 0], [0, 1]], simple: false },
+    { name: 'three collinear vertices', points: [[0, 0], [2, 0], [4, 0], [0, 4]], simple: false },
+    { name: 'a vertex touching an edge', points: [[0, 0], [4, 0], [2, 0], [2, 4]], simple: false },
+    { name: 'an edge of half a turn', points: [[0, 0], [180, 0], [180, 1], [0, 1]], simple: false },
+  ] as const)('accepts only simple generated shapes: $name', ({ points, simple }) => {
+    const positions = points.map(([lon, lat]) => ({ lat, lon }));
+    expect(isSimpleFourPoint(positions)).toBe(simple);
   });
 });
