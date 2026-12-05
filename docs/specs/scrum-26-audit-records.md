@@ -1,6 +1,6 @@
 # SCRUM-26 audit records for monitoring changes
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 
@@ -28,7 +28,7 @@ Every signed-in parent's attempt to save a geofence, redeem a pairing code, or s
 
 ## Implementation Decisions
 
-- Record attempts that pass parent authentication on three routes: the geofence save, the monitoring update, and the pairing redemption. Requests rejected earlier are not recorded because no actor is known. These include absent or revoked sessions (`401`), cross-origin writes (`403`), and any limit applied before authentication.
+- Record attempts that pass parent authentication on three routes: the geofence save, the monitoring update, and the pairing redemption. Requests rejected earlier are not recorded because no actor is known. These include absent or revoked sessions (`401`), cross-origin writes (`403`), malformed JSON, and any limit applied before authentication.
 - Record each attempt in one Nest interceptor applied to these routes. It runs after authentication and observes schema validation, service rejections, and server errors. It writes after the outcome is known, in its own statement, outside the business transaction, so a rejection that rolls back the change still leaves its record. If the record cannot be written after a committed change, the response is `500` and the change remains. This window is accepted for the single-process Demo 1 backend.
 - Store records in an append-only `audit_records` table added by the next SQLite migration. The table has no foreign keys, so it accepts unknown or foreign child IDs and keeps records after a profile is deleted. Records are kept indefinitely.
 - Each record has these fields:
@@ -55,7 +55,7 @@ Test external behavior at the HTTP boundary with Vitest and Supertest. Use the e
 2. **Monitoring updates.** Enable, disable, an unchanged request, enabling without a geofence (`409`), an invalid body, and another parent's child produce the expected actions and outcomes.
 3. **Pairing redemptions.** A successful redemption, a wrong code (`400`), a conflicting pairing (`409`), and another parent's child each produce one record. Two concurrent redemptions of one code produce one `SUCCEEDED` record and one `REJECTED` record.
 4. **Excluded data and access.** Serialized records contain no submitted coordinates, password, session cookie value, pairing code, device or Thing ID, or webhook token. No parent route returns audit records. Records survive a restart and a SQLite upgrade from the previous schema version.
-5. **Operator command.** The compiled command filters by child, applies the limit, orders oldest first, prints ISO times, and rejects invalid arguments.
+5. **Operator reads.** The read function filters by child, applies the limit, orders oldest first, and returns ISO times. A smoke run of the compiled API and command checks the output and the usage error.
 
 Run the backend lint, typecheck, unit tests, HTTP E2E tests, and build. Record observed results in the [acceptance checklist](../acceptance/clms-demo-1.md).
 

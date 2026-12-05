@@ -21,7 +21,8 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "demo:seed-children": "node dist/children/seed-demo-children.cli.js",
-    "demo:issue-pairing-code": "node dist/children/issue-pairing-code.cli.js"
+    "demo:issue-pairing-code": "node dist/children/issue-pairing-code.cli.js",
+    "demo:audit-log": "node dist/audit/audit-log.cli.js"
   },
   "dependencies": {
     "@nestjs/authentication": "0.1.8",

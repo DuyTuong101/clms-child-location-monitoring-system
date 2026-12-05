@@ -110,6 +110,17 @@ const migrations = [
   DROP TABLE child_geofences;
   ALTER TABLE child_geofences_v7 RENAME TO child_geofences;
   ALTER TABLE child_open_geofence_alerts_v7 RENAME TO child_open_geofence_alerts;`,
+  `CREATE TABLE audit_records (
+    id TEXT PRIMARY KEY NOT NULL,
+    occurred_at INTEGER NOT NULL,
+    actor_parent_id TEXT NOT NULL,
+    child_id TEXT NOT NULL CHECK (length(child_id) <= 200),
+    action TEXT NOT NULL CHECK (action IN ('GEOFENCE_SAVE', 'PAIRING_REDEEM', 'MONITORING_ENABLE', 'MONITORING_DISABLE', 'MONITORING_UPDATE')),
+    outcome TEXT NOT NULL CHECK (outcome IN ('SUCCEEDED', 'REJECTED', 'FAILED')),
+    status INTEGER NOT NULL CHECK (status BETWEEN 100 AND 599)
+  ) STRICT;
+  CREATE INDEX audit_records_by_time ON audit_records (occurred_at);
+  CREATE INDEX audit_records_by_child ON audit_records (child_id, occurred_at);`,
 ];
 
 @Injectable()

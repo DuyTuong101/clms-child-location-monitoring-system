@@ -84,7 +84,7 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 | Response time after GPS loss | Decide whether the proposed one-second deadline for `UNKNOWN` and a warning applies to demo expiry or activation without a usable location. Define how to verify warning persistence and delivery. |
 | Multi-factor authentication (SEC1) | Scope decision pending. Confirm enrollment and enforcement. |
 | Login rate limiting (SEC1) | Scope decision pending. Confirm attempt thresholds and how to count them. |
-| Audit logging (SEC1) | Scope decision pending. Confirm storage and access for actor, target, time, and outcome records. |
+| Audit logging (SEC1) | Decided in [SCRUM-26](scrum-26-audit-records.md): SQLite audit records for geofence, monitoring, and pairing attempts, read by operators with a local command. A retention and deletion policy remains open. |
 
 ### Requirement Traceability
 
@@ -92,7 +92,7 @@ For the original security requirements, see Answer 16 in the [group document](ht
 
 | Requirement | Ticket | Verification | Status |
 | --- | --- | --- | --- |
-| SEC1. Prevent unauthorized access and changes | SCRUM-7 through SCRUM-12 | Read the [backend checklist](../acceptance/clms-demo-1.md) for observed access and pairing results. Verify authorization on later routes as they are added. | SCRUM-7 and SCRUM-8 backend acceptance verified. SEC1 overall partial. |
+| SEC1. Prevent unauthorized access and changes | SCRUM-7 through SCRUM-12, SCRUM-26 | Read the [backend checklist](../acceptance/clms-demo-1.md) for observed access, pairing, and audit results. Verify authorization on later routes as they are added. | SCRUM-7, SCRUM-8, and SCRUM-26 backend acceptance verified. SEC1 overall partial. |
 | SEC2. Protect location authenticity and integrity | SCRUM-6, SCRUM-8, SCRUM-9, SCRUM-12 | Verify HTTPS, ingress authentication, approved device identity, invalid or stale reports, replay, out-of-order events, and expiry. | Read the [backend checklist](../acceptance/clms-demo-1.md) for observed results and pending evidence. |
 | SEC3. Limit service exhaustion and preserve alerts | Dedicated ticket pending | Test limits and monitoring under mixed load, durable alerts and warnings, recovery after restart, retries, and degraded status. | Open. |
 | SR1. Detect loss of location reporting | SCRUM-12 covers the demo expiry and recovery behavior | Stop reports, check `UNKNOWN` and the last-known timestamp, then recover with a fresh report. Evaluate durable warnings and the proposed one-second warning deadline separately. | Demo coverage planned. Full verification pending. |

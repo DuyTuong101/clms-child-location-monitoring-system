@@ -79,3 +79,13 @@ Responses use `Cache-Control: no-store` and omit credentials from JSON bodies. T
 | `403` | The backend refused a cross-origin write. |
 | `404` | The profile ID is unknown to the authenticated parent. A profile owned by another parent returns this same response. |
 | `409` | The email is already registered, a valid code conflicts with an existing pairing, or monitoring requires a saved geofence. |
+
+## Read audit records
+
+Geofence saves, monitoring updates, and pairing redemptions by a signed-in parent each create an [audit record](../specs/scrum-26-audit-records.md). No parent route returns audit records. From `backend/`, run `npm run build`, then `npm run demo:audit-log -- [--child <child-id>] [--limit <n>]` against the API's `CLMS_DB_PATH`. The command prints the newest matching records, 100 by default, oldest first, one JSON object per line:
+
+```json
+{"id":"<record-id>","occurredAt":"2026-01-01T00:00:00.000Z","actorParentId":"<parent-id>","childId":"<child-id>","action":"MONITORING_DISABLE","outcome":"REJECTED","status":404}
+```
+
+Invalid arguments print the usage and exit with status `1`.
