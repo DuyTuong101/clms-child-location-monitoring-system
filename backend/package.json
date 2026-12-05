@@ -23,7 +23,8 @@
     "test:reliability": "vitest run --config ./vitest.config.reliability.ts",
     "demo:seed-children": "node dist/children/seed-demo-children.cli.js",
     "demo:issue-pairing-code": "node dist/children/issue-pairing-code.cli.js",
-    "demo:audit-log": "node dist/audit/audit-log.cli.js"
+    "demo:audit-log": "node dist/audit/audit-log.cli.js",
+    "load:gps-latency": "node dist/load/gps-latency.cli.js"
   },
   "dependencies": {
     "@nestjs/authentication": "0.1.8",
