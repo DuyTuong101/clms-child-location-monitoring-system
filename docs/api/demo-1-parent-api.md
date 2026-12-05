@@ -88,4 +88,4 @@ Geofence saves, monitoring updates, and pairing redemptions by a signed-in paren
 {"id":"<record-id>","occurredAt":"2026-01-01T00:00:00.000Z","actorParentId":"<parent-id>","childId":"<child-id>","action":"MONITORING_DISABLE","outcome":"REJECTED","status":404}
 ```
 
-Invalid arguments print the usage and exit with status `1`.
+Invalid arguments print the usage and exit with status `1`. Like the other demo commands, it creates and migrates the SQLite file when `CLMS_DB_PATH` points to a missing or older database, so check the path before running it.

@@ -1,7 +1,8 @@
 import { Body, Controller, Get, Module, Param, Put } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { z } from 'zod';
-import { Audited, type AuditAction } from '../audit/audit-records.js';
+import type { AuditAction } from '../audit/audit-records.js';
+import { Audited } from '../audit/audited.js';
 import { CHILDREN_ROUTE } from '../configure-http.js';
 import { DatabaseModule } from '../database/sqlite-database.js';
 import { ChildGeofences } from './child-geofences.js';

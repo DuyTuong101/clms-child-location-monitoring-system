@@ -7,7 +7,12 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
-import { readAuditRecords } from '../src/audit/audit-records.js';
+import {
+  type AuditAction,
+  type AuditOutcome,
+  type AuditRecordFilter,
+  readAuditRecords,
+} from '../src/audit/audit-records.js';
 import { issuePairingCode } from '../src/children/pairing-codes.js';
 import { seedDemoChildren } from '../src/children/seed-demo-children.js';
 import { configureHttp } from '../src/configure-http.js';
@@ -42,7 +47,7 @@ describe('Audit records (e2e)', () => {
     return request(app.getHttpServer());
   }
 
-  function records(filter: { childId?: string; limit?: number } = {}) {
+  function records(filter: AuditRecordFilter = {}) {
     return readAuditRecords(app.get(SqliteDatabase), filter);
   }
 
@@ -97,8 +102,8 @@ describe('Audit records (e2e)', () => {
   }
 
   function record(
-    action: string,
-    outcome: string,
+    action: AuditAction,
+    outcome: AuditOutcome,
     status: number,
     childId = childA,
     actorParentId = parentAId,
@@ -217,6 +222,22 @@ describe('Audit records (e2e)', () => {
       .set('Origin', 'https://other.example.test')
       .expect(403);
 
+    expect(records()).toEqual([]);
+  });
+
+  it('keeps a committed change but fails the request when its record cannot be written', async () => {
+    app.get(SqliteDatabase).connection.exec(
+      `CREATE TRIGGER reject_succeeded BEFORE INSERT ON audit_records
+         WHEN NEW.outcome = 'SUCCEEDED' BEGIN SELECT RAISE(ABORT, 'unavailable'); END`,
+    );
+
+    await saveGeofence().expect(500);
+
+    const saved = await client()
+      .get(`/children/${childA}/geofence`)
+      .set('Cookie', cookieA)
+      .expect(200);
+    expect((saved.body as { geofence: unknown }).geofence).toEqual(circle);
     expect(records()).toEqual([]);
   });
 

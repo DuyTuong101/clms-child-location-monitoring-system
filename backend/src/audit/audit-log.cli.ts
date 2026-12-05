@@ -1,13 +1,17 @@
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { SqliteDatabase } from '../database/sqlite-database.js';
-import { defaultAuditRecordLimit, readAuditRecords } from './audit-records.js';
+import {
+  defaultAuditRecordLimit,
+  maxAuditChildIdLength,
+  readAuditRecords,
+} from './audit-records.js';
 
 const options = z.strictObject({
   child: z
     .string()
     .min(1)
-    .max(200)
+    .max(maxAuditChildIdLength)
     .refine((value) => value === value.trim())
     .optional(),
   limit: z
@@ -35,7 +39,7 @@ function parseOptions() {
 const parsed = parseOptions();
 if (!parsed?.success) {
   console.error(
-    `Usage: npm run demo:audit-log -- [--child <child-profile-id>] [--limit <n>] (default limit ${defaultAuditRecordLimit})`,
+    `Usage: npm run demo:audit-log -- [--child <child-id>] [--limit <n>] (default limit ${defaultAuditRecordLimit})`,
   );
   process.exitCode = 1;
 } else {
