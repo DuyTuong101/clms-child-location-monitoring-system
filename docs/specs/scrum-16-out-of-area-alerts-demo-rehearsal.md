@@ -63,7 +63,7 @@ Rehearse on the frontend revision CLMS will pin and the backend from CLMS `main`
 1. Confirm the tunnel returns the generic `404` for `GET /children` and for a webhook POST with a dummy token.
 2. Pair the phone through the website with a CLI-issued code and confirm the pairing after reload. Confirm the marker appears and its Cloud timestamps advance.
 3. Measure GPS drift in the classroom: leave the phone at the seat for about a minute and note the largest spread of reported positions as the drift distance. Note the position at the spot outside the room where the presenter will stand, as far beyond the door as the corridor allows.
-4. Type a small circle's center and radius so that the boundary lies between the seat and the outside spot, at least the drift distance from each. Turn monitoring on and confirm “Inside zone” holds for about 30 seconds.
+4. Type or pick on the map a small circle's center, and type its radius, so that the boundary lies between the seat and the outside spot, at least the drift distance from each. Turn monitoring on and confirm “Inside zone” holds for about 30 seconds.
 5. Walk to the outside spot. Confirm one banner, and read `activeAlert.id` from the geofence API in a second tab. Confirm further reports keep the banner and ID. Walk back and confirm the banner clears, then walk out again and confirm a new ID.
 6. While outside, lock the phone or move IoT Remote to the background, or pause Data Forwarding if reports continue. Confirm `Unknown`, no banner, and the last known marker with its timestamp. Resume while still outside and confirm the same ID returns.
 7. Turn monitoring off and confirm the banner clears. Turn it on while outside and confirm a new ID.
