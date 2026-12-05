@@ -20,7 +20,7 @@ A single repeatable command starts the compiled backend in its own process with 
 6. As an operator, I want every listed device to still require an approved pairing and its registered Thing so that adding devices to the list grants nothing by itself.
 7. As an operator, I want the single-device setting to keep working unchanged so that existing demo setups need no edits.
 8. As the tester, I want one command that runs the whole measurement so that anyone can repeat it and compare runs.
-9. As the tester, I want the run to use its own temporary database and port 3106 so that it cannot touch demo data or another local backend.
+9. As the tester, I want the run to use its own temporary database and its own port, 3106 unless I choose another, so that it cannot touch demo data or another local backend.
 10. As the tester, I want the backend in a separate process from the load generator so that client work does not inflate the measured latency.
 11. As the tester, I want a warm-up period excluded from the figures so that startup effects do not skew them.
 12. As the tester, I want the device count, warm-up, and measured duration to be command options so that I can probe other loads without code changes.
@@ -54,6 +54,7 @@ A single repeatable command starts the compiled backend in its own process with 
 | Warm-up, excluded from the figures | 10 s | `--warmup` |
 | Measured duration | 60 s | `--duration` |
 | Parent polling | `GET` location and `GET` geofence every 2 s per parent | Fixed |
+| Backend port on `127.0.0.1` | 3106 | `--port` |
 
 - Even-numbered devices use a **circular geofence** and odd-numbered devices a **four-point geofence**. **Monitoring** is on for all of them.
 - Each device alternates between an inside position and an outside position every 10 reports. Device *i* starts *i* mod 10 reports into its cycle, so alert openings spread across seconds and runs repeat identically.
@@ -76,10 +77,10 @@ The first 100-device run failed with a GPS-to-result p95 near 2.9 seconds. Every
 ### Command
 
 - `npm run load:gps-latency` runs the compiled command after `npm run build`, from `backend/`. It accepts the options in the load table.
-- The command creates a temporary directory, generates a webhook token and the device IDs, starts the compiled backend on port 3106 with that database, the token, the device list, and the raised anonymous limit, and waits for it to answer. It then sets up, warms up, measures, verifies, stops the backend, and removes the directory, including after a failure.
+- The command creates a temporary directory, generates a webhook token and the device IDs, starts the compiled backend on the chosen port with that database, the token, the device list, and the raised anonymous limit, and waits up to 30 s for its public [health check](scrum-31-service-health.md) to answer `200`. It stops before starting the backend when the port is already in use. It then sets up, warms up, measures, verifies, stops the backend, and removes the directory, including after a failure.
 - It prints the load, the rate-limit values, Node.js version, platform, and CPU model, then GPS-to-result and parent read latency (sample count, p50, p95, p99, maximum in milliseconds) and errors grouped by status code, network failure, and result mismatch.
 - It exits with code `1` when GPS-to-result p95 is one second or more, when any error occurs, or when setup fails. Otherwise it exits with `0`.
-- The load logic is one module whose entry point takes the backend's base URL, a connection to its database, the webhook token, and the load settings, and returns the report. The command wraps it with process and directory management. Tests call the module against an in-process backend.
+- The load logic is one module whose entry point takes the backend's base URL, a connection to its database, the webhook token, and the load settings, and returns the report. The command wraps it with process and directory management. The readiness wait is its own module, so tests can point it at an in-process backend. Tests call both modules against an in-process backend.
 
 ## Testing Decisions
 
@@ -91,6 +92,7 @@ Observe red before green for each slice. A good test drives CLMS through HTTP, a
 | 2. Load report | A run with four devices, a one-second warm-up, and a three-second measured period returns a GPS-to-result sample count equal to devices times measured seconds within one report per device, a parent read sample count above zero, ordered percentiles no greater than the maximum, zero errors, and a passing verdict. Every device passes the final read check, and both geofence shapes ran. |
 | 3. Errors fail the run | A run that includes a device missing from the backend's device list reports that device's `403` responses under status `403`, reports its read mismatch, and returns a failing verdict. |
 | 4. Readers do not block ingestion | While another database connection holds an open read transaction, a paired device's report answers `204` and its owner reads the new position. |
+| 5. Backend readiness | The command's readiness wait, pointed at a started in-process backend, resolves within two seconds. Added after SCRUM-31 removed `GET /`, which the wait had polled, so the command timed out while CI stayed green. |
 
 The 100-device run takes about two minutes, so it runs by hand rather than in CI. Record it in the acceptance checklist.
 

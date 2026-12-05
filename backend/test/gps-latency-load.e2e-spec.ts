@@ -6,6 +6,7 @@ import { Test } from '@nestjs/testing';
 import { AppModule } from '../src/app.module.js';
 import { configureHttp } from '../src/configure-http.js';
 import { SqliteDatabase } from '../src/database/sqlite-database.js';
+import { waitForBackend } from '../src/load/backend-readiness.js';
 import {
   latencyTargetMs,
   loadDeviceIds,
@@ -16,6 +17,7 @@ import {
 const token = Buffer.alloc(32, 3).toString('base64url');
 const load = { devices: 4, warmupSeconds: 1, durationSeconds: 3 };
 const loadTestTimeoutMs = 30_000;
+const readinessTimeoutMs = 2_000;
 
 function expectOrdered(summary: LatencySummary) {
   expect(summary.p50).toBeGreaterThan(0);
@@ -52,6 +54,14 @@ describe('GPS-to-result latency load (e2e)', () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it('finds the started backend ready through its public health check', async () => {
+    const baseUrl = await startApp(loadDeviceIds(1));
+
+    await expect(
+      waitForBackend(baseUrl, { exitCode: null }, readinessTimeoutMs),
+    ).resolves.toBeUndefined();
   });
 
   it(
