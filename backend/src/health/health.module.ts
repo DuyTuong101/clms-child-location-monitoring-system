@@ -6,6 +6,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
+import { SkipThrottle } from '@nestjs/throttler';
 import {
   DatabaseModule,
   SqliteDatabase,
@@ -14,6 +15,7 @@ import {
 export const HEALTH_ROUTE = 'health';
 
 @Controller(HEALTH_ROUTE)
+@SkipThrottle({ parent: true, anonymous: true, webhook: true })
 class HealthController {
   private readonly logger = new Logger(HealthController.name);
 

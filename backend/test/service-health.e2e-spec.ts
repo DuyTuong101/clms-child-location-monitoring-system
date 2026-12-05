@@ -25,15 +25,19 @@ describe('Service health (e2e)', () => {
     return request(app.getHttpServer());
   }
 
-  beforeEach(async () => {
-    dbDirectory = mkdtempSync(join(tmpdir(), 'clms-health-'));
-    vi.stubEnv('CLMS_DB_PATH', join(dbDirectory, 'clms.sqlite'));
+  async function startApp() {
     const module = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
     app = module.createNestApplication();
     configureHttp(app);
     await app.init();
+  }
+
+  beforeEach(async () => {
+    dbDirectory = mkdtempSync(join(tmpdir(), 'clms-health-'));
+    vi.stubEnv('CLMS_DB_PATH', join(dbDirectory, 'clms.sqlite'));
+    await startApp();
   });
 
   afterEach(async () => {
@@ -83,6 +87,20 @@ describe('Service health (e2e)', () => {
     app.get(SqliteDatabase).connection.exec('PRAGMA user_version = 999');
 
     await expectUnavailable();
+  });
+
+  it('answers every health check without using the anonymous request limit', async () => {
+    await app.close();
+    vi.stubEnv('CLMS_RATE_LIMIT_ANONYMOUS_REQUESTS', '2');
+    await startApp();
+
+    for (let check = 0; check < 5; check += 1) {
+      const response = await client().get('/health').expect(200);
+      expect(response.body).toEqual(healthy);
+    }
+    await client().post('/auth/register').send(parent).expect(201);
+    await client().post('/auth/login').send(parent).expect(200);
+    await client().post('/auth/login').send(parent).expect(429);
   });
 
   it('no longer serves the placeholder root route', async () => {
