@@ -1,6 +1,8 @@
 import { Body, Controller, Get, Module, Param, Put } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { z } from 'zod';
+import type { AuditAction } from '../audit/audit-records.js';
+import { Audited } from '../audit/audited.js';
 import { CHILDREN_ROUTE } from '../configure-http.js';
 import { DatabaseModule } from '../database/sqlite-database.js';
 import { ChildGeofences } from './child-geofences.js';
@@ -9,6 +11,14 @@ import { polygonBody } from './polygon.js';
 
 const geofenceBody = z.discriminatedUnion('type', [circleBody, polygonBody]);
 const monitoringBody = z.strictObject({ enabled: z.boolean() });
+
+function monitoringAction(body: unknown): AuditAction {
+  const parsed = monitoringBody.safeParse(body);
+  if (!parsed.success) {
+    return 'MONITORING_UPDATE';
+  }
+  return parsed.data.enabled ? 'MONITORING_ENABLE' : 'MONITORING_DISABLE';
+}
 
 @Controller(`${CHILDREN_ROUTE}/:id/geofence`)
 class ChildGeofenceController {
@@ -20,6 +30,7 @@ class ChildGeofenceController {
   }
 
   @Put()
+  @Audited('GEOFENCE_SAVE')
   save(
     @CurrentUser('id') parentId: string,
     @Param('id') childId: string,
@@ -29,6 +40,7 @@ class ChildGeofenceController {
   }
 
   @Put('monitoring')
+  @Audited(monitoringAction)
   setMonitoring(
     @CurrentUser('id') parentId: string,
     @Param('id') childId: string,

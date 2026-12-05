@@ -51,3 +51,7 @@ A period of monitoring associated with one confirmed outside condition.
 **Out-of-area alert**
 
 The record identifying the **child profile** and reported position that opened an **outside episode**.
+
+**Audit record**
+
+The operator-only record of one signed-in parent's attempt to change a **geofence**, a **pairing**, or **monitoring**, naming the parent, the targeted **child profile**, the action, the time, and the outcome.

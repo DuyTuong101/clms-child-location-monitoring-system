@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import type { z } from 'zod';
+import { Audited } from '../audit/audited.js';
 import { CHILDREN_ROUTE } from '../configure-http.js';
 import { SqliteDatabase } from '../database/sqlite-database.js';
 import { digestPairingCode, pairingBody } from './pairing-codes.js';
@@ -133,6 +134,7 @@ export class ChildPairingController {
   }
 
   @Post(':id/pairing')
+  @Audited('PAIRING_REDEEM')
   pair(
     @CurrentUser('id') parentId: string,
     @Param('id') profileId: string,
