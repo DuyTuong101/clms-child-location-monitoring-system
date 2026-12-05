@@ -141,6 +141,7 @@ export class SqliteDatabase implements OnModuleDestroy {
       timeout: 5000,
     });
     try {
+      this.connection.exec('PRAGMA journal_mode = WAL');
       this.migrate();
     } catch (error) {
       this.connection.close();

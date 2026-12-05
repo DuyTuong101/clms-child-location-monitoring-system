@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { request as sendHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -393,6 +394,20 @@ describe('Arduino GPS and paired location (e2e)', () => {
     await sendReport(
       reportAt('no-devices', '2026-01-01T00:00:01.500Z'),
     ).expect(404, { statusCode: 404, message: 'Not Found' });
+  });
+
+  it('accepts GPS while another connection is reading the database', async () => {
+    await pair();
+    const reader = new DatabaseSync(process.env.CLMS_DB_PATH!);
+    try {
+      reader.exec('BEGIN');
+      reader.prepare('SELECT count(*) FROM child_latest_locations').get();
+      await sendReport().expect(204, '');
+      reader.exec('COMMIT');
+    } finally {
+      reader.close();
+    }
+    await readLocation().expect(200, freshLocation(firstPosition));
   });
 
   it('requires a redeemed pairing with the approved device and Thing', async () => {
