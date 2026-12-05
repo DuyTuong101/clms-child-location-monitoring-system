@@ -63,7 +63,7 @@ A **notification delivery** has one of four states. The database row is the sing
 
 ### Schema
 
-Migration 10 rebuilds `notification_deliveries` with an attempt count, the next attempt time, and `EXPIRED` in the status check. Existing `SENT` and `FAILED` rows keep their status. Existing `PENDING` rows become due at once, so the first run sends or expires them.
+Migration 11 rebuilds `notification_deliveries` with an attempt count, the next attempt time, and `EXPIRED` in the status check. Existing `SENT` and `FAILED` rows keep their status. Existing `PENDING` rows become due at once, so the first run sends or expires them.
 
 ### GPS-loss warnings
 
@@ -90,7 +90,7 @@ Test behavior at the HTTP boundary. Observe red before green for each slice.
    - Expiry: returning inside, turning monitoring off, or saving a geofence that closes the alert marks a backing-off delivery `EXPIRED` with no further call; `UNKNOWN` keeps it `PENDING`; one hour after the notification it becomes `EXPIRED`.
    - Restart: with the sender failing, close the application, open a new one on the same database file, and the `PENDING` delivery is sent with no new notification or delivery rows. A delivery that fell due while the backend was down is sent on the first run after the restart.
    - Responses: a webhook report that opens an alert answers before a slow sender finishes.
-   - Migration: an upgrade from schema version 9 keeps `SENT` and `FAILED` rows and resumes `PENDING` ones.
+   - Migration: an upgrade from schema version 10 keeps `SENT` and `FAILED` rows and resumes `PENDING` ones.
 2. No website or browser smoke change, because the website is unchanged.
 3. Record the E2E results against SEC3 in the [acceptance checklist](../acceptance/clms-demo-1.md) and the [Demo 1 traceability table](clms-demo-1.md). There is no manual real-delivery check; SCRUM-22 already verified real delivery through FCM.
 
