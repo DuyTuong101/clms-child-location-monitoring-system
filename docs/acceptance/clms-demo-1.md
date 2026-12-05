@@ -142,3 +142,20 @@ Verified frontend revision `3dd67ed2dd35194c70bc22bec22e075dfa86343a` against th
 The red runs showed a missing banner, a banner kept beside `Unknown` for a replayed `OUTSIDE` snapshot, a painted frame showing “Outside zone” without the banner, and an accepted alert for another child. Each passed with the implementation.
 
 See the [SCRUM-16 spec](../specs/scrum-16-out-of-area-alerts-demo-rehearsal.md) for scope and decisions. [SCRUM-16](https://clms-ase.atlassian.net/browse/SCRUM-16) tracks acceptance.
+
+## SCRUM-17 street map with Leaflet and OpenStreetMap
+
+Verified frontend revision `b7533728bcbe95eb10f846aaec822033506c91d6` against the compiled backend at `e708a93ce86476400e2f92d6b53b63ad93a120f7`. Windows Chrome 158 used localhost, two fictitious parents, an isolated SQLite database, controlled GPS through the Arduino webhook, and real tiles from `tile.openstreetmap.org`. Frontend lint, 20 unit tests, typecheck and build passed. Backend lint, typecheck, one unit test, 81 HTTP E2E tests, and build passed. The SCRUM-13 to SCRUM-17 browser suites passed with intercepted tiles. [Frontend PR](https://github.com/giabao182/CLMS-FE/pull/14) · [Frontend PR CI](https://github.com/giabao182/CLMS-FE/actions/runs/47486571010)
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Map before the first report | The paired profile showed the world at zoom 2 with every tile loaded, the zoom buttons, and “© OpenStreetMap contributors” linked to the copyright page. No marker was drawn, and “Center on latest location” was disabled. |
+| Pass | `FRESH` and marker movement | The first report framed the marker on real streets at zoom 17 and showed “Current location” with its coordinates and Cloud update time. A north-east report moved the marker right and up while the view stayed put. |
+| Pass | `LAST_KNOWN` | After five seconds the marker stayed in place as “Last known location” with the earlier timestamp. |
+| Pass | Center and layout | After “Show world view”, “Center on latest location” returned the marker to the map center at zoom 16. At 390 px the page had no horizontal overflow, the attribution stayed inside the map, and the page scrolled past the map. |
+| Pass | Both shapes on the street map | A click set the circle center, and a 150 m circle saved and reloaded on the map and in the editor. Four clicks set points 1–4 in order, and the four-point geofence replaced the circle and reloaded in that order. |
+| Pending | Live Arduino Cloud rehearsal | Pair a real phone, watch the marker move, stop reports to see “Last known location”, and walk out of a saved circle and back, following the [SCRUM-16 live rehearsal](../specs/scrum-16-out-of-area-alerts-demo-rehearsal.md#live-rehearsal). |
+
+The rehearsal network's router DNS answered “non-existent domain” for `tile.openstreetmap.org`, while public resolvers returned the tile servers. The localhost run used a Chrome instance that mapped the tile host to a resolved address. Before Demo 1, turn on Chrome's secure DNS or use a public resolver on the demo laptop and phone. Without tiles, the marker, coordinates, timestamp, centering, and point picking still work.
+
+CLMS keeps frontend `3dd67ed2dd35194c70bc22bec22e075dfa86343a` as the Demo 1 fallback until the live rehearsal passes. See the [SCRUM-17 spec](../specs/scrum-17-street-map.md) for scope and decisions. [SCRUM-17](https://clms-ase.atlassian.net/browse/SCRUM-17) tracks acceptance.
