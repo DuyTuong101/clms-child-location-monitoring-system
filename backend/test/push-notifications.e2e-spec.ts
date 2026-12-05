@@ -75,13 +75,23 @@ function gpsReport(eventId: string, offset: number, point = outside) {
 
 class StubPushSender extends PushSender {
   readonly sent: PushMessage[] = [];
+  readonly answers: Array<number | Error> = [];
   status = 201;
 
   send(message: PushMessage): Promise<number> {
     this.sent.push(message);
-    return Promise.resolve(this.status);
+    const answer = this.answers.shift() ?? this.status;
+    return answer instanceof Error
+      ? Promise.reject(answer)
+      : Promise.resolve(answer);
   }
 }
+
+function pause(milliseconds: number) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+const workerRun = { timeout: 3000 };
 
 describe('Out-of-area browser notifications (e2e)', () => {
   let app: INestApplication<App> | undefined;
@@ -207,6 +217,30 @@ describe('Out-of-area browser notifications (e2e)', () => {
         'SELECT alert_id AS alertId, endpoint, status FROM notification_deliveries ORDER BY rowid',
       )
       .all() as Array<{ alertId: string; endpoint: string; status: string }>;
+  }
+
+  function deliveryStates() {
+    return database()
+      .connection.prepare(
+        `SELECT endpoint, status, attempts, next_attempt_at AS nextAttemptAt
+         FROM notification_deliveries ORDER BY rowid`,
+      )
+      .all() as Array<{
+      endpoint: string;
+      status: string;
+      attempts: number;
+      nextAttemptAt: number;
+    }>;
+  }
+
+  function holdSends() {
+    let finishSending: (status: number) => void = () => undefined;
+    const send = vi.spyOn(sender, 'send').mockReturnValue(
+      new Promise((resolve) => {
+        finishSending = resolve;
+      }),
+    );
+    return { send, finishSending: (status: number) => finishSending(status) };
   }
 
   async function settled() {
@@ -571,38 +605,6 @@ describe('Out-of-area browser notifications (e2e)', () => {
       expect(sender.sent).toEqual([]);
     });
 
-    it('sends only the deliveries of the alert that just opened', async () => {
-      configurePush();
-      await startWithParents();
-      await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
-      await monitorChildA();
-      await sendPosition('exit-1', 0).expect(204);
-      const first = await activeAlertId();
-      await settled();
-      database()
-        .connection.prepare(
-          "UPDATE notification_deliveries SET status = 'PENDING'",
-        )
-        .run();
-      await sendPosition('return', 1000, inside).expect(204);
-      await sendPosition('exit-2', 2000).expect(204);
-      const second = await activeAlertId();
-      await vi.waitFor(() => {
-        expect(
-          deliveries().find(({ alertId }) => alertId === second)?.status,
-        ).toBe('SENT');
-      });
-      await new Promise((resolve) => setImmediate(resolve));
-
-      expect(payloads()).toEqual([
-        expect.objectContaining({ alertId: first }),
-        expect.objectContaining({ alertId: second }),
-      ]);
-      expect(
-        deliveries().find(({ alertId }) => alertId === first)?.status,
-      ).toBe('PENDING');
-    });
-
     it('keeps sent deliveries and drops unsent ones when a browser moves to another parent', async () => {
       configurePush();
       await startWithParents();
@@ -611,7 +613,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
       await sendPosition('exit-1', 0).expect(204);
       const first = await activeAlertId();
       await settled();
-      vi.spyOn(sender, 'send').mockReturnValue(new Promise(() => undefined));
+      const { finishSending } = holdSends();
       await sendPosition('return', 1000, inside).expect(204);
       await sendPosition('exit-2', 2000).expect(204);
       await vi.waitFor(() => {
@@ -623,37 +625,285 @@ describe('Out-of-area browser notifications (e2e)', () => {
       expect(deliveries()).toEqual([
         { alertId: first, endpoint: fcmEndpoint('shared'), status: 'SENT' },
       ]);
+      finishSending(201);
     });
 
-    it('marks a refused delivery as failed without affecting the report', async () => {
-      configurePush();
-      await startWithParents();
-      sender.status = 500;
-      await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
-      await monitorChildA();
-      await sendPosition('exit', 0).expect(204);
-      await settled();
+    describe('retries', () => {
+      async function openAlertWithFailingSender(
+        ...answers: Array<number | Error>
+      ) {
+        configurePush();
+        await startWithParents();
+        sender.answers.push(...answers);
+        await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
+        await monitorChildA();
+        await sendPosition('exit', 0).expect(204);
+        const alertId = await activeAlertId();
+        await vi.waitFor(() => {
+          expect(sender.sent).toHaveLength(1);
+        });
+        return alertId;
+      }
 
-      expect(deliveries()).toEqual([
-        {
-          alertId: await activeAlertId(),
-          endpoint: fcmEndpoint('a-chrome'),
-          status: 'FAILED',
+      it.each([
+        ['a send answered 503', 503],
+        ['a send answered 500', 500],
+        ['a send answered 429', 429],
+        ['a send answered 408', 408],
+        ['a thrown send', new Error('network down')],
+      ])(
+        'retries %s five seconds later with the same message',
+        async (_label, answer) => {
+          const alertId = await openAlertWithFailingSender(answer);
+          await vi.waitFor(() => {
+            expect(deliveryStates()).toEqual([
+              {
+                endpoint: fcmEndpoint('a-chrome'),
+                status: 'PENDING',
+                attempts: 1,
+                nextAttemptAt: start + 5000,
+              },
+            ]);
+          });
+
+          vi.setSystemTime(start + 4999);
+          await pause(1200);
+          expect(sender.sent).toHaveLength(1);
+
+          vi.setSystemTime(start + 5000);
+          await vi.waitFor(() => {
+            expect(deliveryStates()).toEqual([
+              expect.objectContaining({ status: 'SENT', attempts: 2 }),
+            ]);
+          }, workerRun);
+          expect(sender.sent).toHaveLength(2);
+          expect(sender.sent[1]).toEqual(sender.sent[0]);
+          expect(sender.sent[0].topic).toBe(alertId?.replaceAll('-', ''));
+          expect(notifications()).toHaveLength(1);
         },
-      ]);
-      expect(sender.sent).toHaveLength(1);
-    });
+      );
 
-    it('marks a delivery as failed when sending throws', async () => {
-      configurePush();
-      await startWithParents();
-      vi.spyOn(sender, 'send').mockRejectedValue(new Error('network down'));
-      await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
-      await monitorChildA();
-      await sendPosition('exit', 0).expect(204);
-      await settled();
+      it('doubles the delay after each failure up to five minutes', async () => {
+        await openAlertWithFailingSender(...Array<number>(8).fill(503));
+        const delays: number[] = [];
+        let now = start;
+        for (let attempt = 1; attempt <= 8; attempt++) {
+          await vi.waitFor(() => {
+            expect(deliveryStates()[0].attempts).toBe(attempt);
+          }, workerRun);
+          const [{ nextAttemptAt }] = deliveryStates();
+          delays.push(nextAttemptAt - now);
+          now = nextAttemptAt;
+          vi.setSystemTime(now);
+        }
 
-      expect(deliveries().map(({ status }) => status)).toEqual(['FAILED']);
+        expect(delays).toEqual([
+          5000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000,
+        ]);
+        expect(deliveryStates()[0].status).toBe('PENDING');
+      }, 20_000);
+
+      it.each([400, 401, 403, 413])(
+        'stops after a permanent %i answer',
+        async (status) => {
+          await openAlertWithFailingSender(status);
+          await vi.waitFor(() => {
+            expect(deliveryStates()).toEqual([
+              expect.objectContaining({ status: 'FAILED', attempts: 1 }),
+            ]);
+          });
+
+          vi.setSystemTime(start + 60_000);
+          await pause(1200);
+          expect(sender.sent).toHaveLength(1);
+        },
+      );
+
+      it.each([404, 410])(
+        'forgets a browser that the push service answers %i for',
+        async (status) => {
+          configurePush();
+          await startWithParents();
+          const gone = fcmEndpoint('a-gone');
+          vi.spyOn(sender, 'send').mockImplementation((message) => {
+            sender.sent.push(message);
+            return Promise.resolve(
+              message.target.endpoint === gone ? status : 201,
+            );
+          });
+          await subscribe(subscription(gone)).expect(204);
+          await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
+          await monitorChildA();
+          await sendPosition('exit-1', 0).expect(204);
+          await vi.waitFor(() => {
+            expect(deliveryStates()).toEqual([
+              expect.objectContaining({
+                endpoint: fcmEndpoint('a-chrome'),
+                status: 'SENT',
+              }),
+            ]);
+          });
+
+          await sendPosition('return', 1000, inside).expect(204);
+          await sendPosition('exit-2', 2000).expect(204);
+          await vi.waitFor(() => {
+            expect(deliveryStates()).toHaveLength(2);
+          });
+          vi.setSystemTime(start + 60_000);
+          await pause(1200);
+
+          expect(
+            sender.sent.filter(({ target }) => target.endpoint === gone),
+          ).toHaveLength(1);
+          expect(
+            deliveryStates().map(({ endpoint, status }) => [endpoint, status]),
+          ).toEqual([
+            [fcmEndpoint('a-chrome'), 'SENT'],
+            [fcmEndpoint('a-chrome'), 'SENT'],
+          ]);
+          expect(
+            database()
+              .connection.prepare('SELECT endpoint FROM push_subscriptions')
+              .all(),
+          ).toEqual([{ endpoint: fcmEndpoint('a-chrome') }]);
+        },
+      );
+
+      it.each([
+        [
+          'the child returns inside',
+          () => sendPosition('return', 1000, inside),
+        ],
+        ['monitoring is turned off', () => setMonitoring(false)],
+        [
+          'a saved area puts the child inside',
+          () => saveGeofence({ ...circle, center: outside }),
+        ],
+      ])('expires a waiting delivery when %s', async (_label, closeAlert) => {
+        await openAlertWithFailingSender(503);
+        await vi.waitFor(() => {
+          expect(deliveryStates()[0]?.attempts).toBe(1);
+        });
+
+        await closeAlert().expect((response) => {
+          expect(response.status).toBeLessThan(300);
+        });
+        await vi.waitFor(() => {
+          expect(deliveryStates()).toEqual([
+            expect.objectContaining({ status: 'EXPIRED', attempts: 1 }),
+          ]);
+        }, workerRun);
+        vi.setSystemTime(start + 60_000);
+        await pause(1200);
+        expect(sender.sent).toHaveLength(1);
+      });
+
+      it('keeps retrying while the position is unknown', async () => {
+        await openAlertWithFailingSender(503);
+        vi.setSystemTime(start + 60_000);
+        expect(await activeAlertId()).toBeNull();
+
+        await vi.waitFor(() => {
+          expect(deliveryStates()).toEqual([
+            expect.objectContaining({ status: 'SENT', attempts: 2 }),
+          ]);
+        }, workerRun);
+      });
+
+      it('expires a delivery one hour after the alert notification', async () => {
+        await openAlertWithFailingSender(503, 503);
+        vi.setSystemTime(start + 3_599_000);
+        await vi.waitFor(() => {
+          expect(deliveryStates()).toEqual([
+            expect.objectContaining({ status: 'PENDING', attempts: 2 }),
+          ]);
+        }, workerRun);
+
+        vi.setSystemTime(start + 3_600_000);
+        await vi.waitFor(() => {
+          expect(deliveryStates()).toEqual([
+            expect.objectContaining({ status: 'EXPIRED', attempts: 2 }),
+          ]);
+        }, workerRun);
+        vi.setSystemTime(start + 4_000_000);
+        await pause(1200);
+        expect(sender.sent).toHaveLength(2);
+      });
+
+      it('records a send that finishes after its alert closed as sent', async () => {
+        configurePush();
+        await startWithParents();
+        const { send, finishSending } = holdSends();
+        await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
+        await monitorChildA();
+        await sendPosition('exit', 0).expect(204);
+        await vi.waitFor(() => {
+          expect(send).toHaveBeenCalledOnce();
+        });
+        await sendPosition('return', 1000, inside).expect(204);
+        await vi.waitFor(() => {
+          expect(deliveryStates()[0].status).toBe('EXPIRED');
+        }, workerRun);
+
+        finishSending(201);
+        await vi.waitFor(() => {
+          expect(deliveryStates()).toEqual([
+            expect.objectContaining({ status: 'SENT', attempts: 1 }),
+          ]);
+        });
+      });
+
+      it('resumes a waiting delivery after a restart without new records', async () => {
+        const alertId = await openAlertWithFailingSender(503);
+        await vi.waitFor(() => {
+          expect(deliveryStates()[0]?.attempts).toBe(1);
+        });
+        const first = sender.sent[0];
+        await app?.close();
+        app = undefined;
+
+        vi.setSystemTime(start + 5000);
+        await startApp();
+        await vi.waitFor(() => {
+          expect(deliveryStates()).toEqual([
+            expect.objectContaining({ status: 'SENT', attempts: 2 }),
+          ]);
+        }, workerRun);
+
+        expect(sender.sent).toEqual([first]);
+        expect(sender.sent[0].topic).toBe(alertId?.replaceAll('-', ''));
+        expect(notifications()).toEqual([{ alertId, childId: childA }]);
+      });
+
+      it('sends a delivery left due before a restart on the first run', async () => {
+        await openAlertWithFailingSender(503);
+        await vi.waitFor(() => {
+          expect(deliveryStates()[0]?.attempts).toBe(1);
+        });
+        await app?.close();
+        app = undefined;
+
+        vi.setSystemTime(start + 30_000);
+        await startApp();
+        await vi.waitFor(() => {
+          expect(deliveryStates()[0].status).toBe('SENT');
+        });
+        expect(sender.sent).toHaveLength(1);
+      });
+
+      it('answers the report before a slow push service finishes', async () => {
+        configurePush();
+        await startWithParents();
+        const { send, finishSending } = holdSends();
+        await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
+        await monitorChildA();
+        await sendPosition('exit', 0).expect(204);
+        await vi.waitFor(() => {
+          expect(send).toHaveBeenCalledOnce();
+        });
+        expect(deliveryStates()[0].status).toBe('PENDING');
+        finishSending(201);
+      });
     });
   });
   describe('open alerts', () => {
@@ -693,6 +943,67 @@ describe('Out-of-area browser notifications (e2e)', () => {
       await client().get('/notifications/alerts').expect(401);
     });
   });
+  it('upgrades a schema version 10 database and resumes its pending deliveries', async () => {
+    configurePush();
+    await startWithParents();
+    for (const name of ['sent', 'failed', 'pending']) {
+      await subscribe(subscription(fcmEndpoint(name))).expect(204);
+    }
+    await monitorChildA();
+    await sendPosition('exit', 0).expect(204);
+    await settled();
+    await app?.close();
+    app = undefined;
+    const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
+    try {
+      downgraded.exec(`CREATE TABLE deliveries_v9 AS
+                         SELECT alert_id, endpoint, status, attempted_at FROM notification_deliveries;
+                       DROP TABLE notification_deliveries;
+                       CREATE TABLE notification_deliveries (
+                         alert_id TEXT NOT NULL REFERENCES alert_notifications (alert_id) ON DELETE CASCADE,
+                         endpoint TEXT NOT NULL REFERENCES push_subscriptions (endpoint) ON DELETE CASCADE,
+                         status TEXT NOT NULL CHECK (status IN ('PENDING', 'SENT', 'FAILED')),
+                         attempted_at INTEGER,
+                         PRIMARY KEY (alert_id, endpoint)
+                       ) STRICT;
+                       INSERT INTO notification_deliveries
+                         SELECT alert_id, endpoint,
+                                CASE WHEN endpoint LIKE '%/failed' THEN 'FAILED'
+                                     WHEN endpoint LIKE '%/pending' THEN 'PENDING'
+                                     ELSE 'SENT' END,
+                                CASE WHEN endpoint LIKE '%/pending' THEN NULL ELSE attempted_at END
+                         FROM deliveries_v9;
+                       DROP TABLE deliveries_v9;
+                       PRAGMA user_version = 10;`);
+    } finally {
+      downgraded.close();
+    }
+
+    vi.setSystemTime(start + 1000);
+    await startApp();
+    expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
+      user_version: 11,
+    });
+    await vi.waitFor(() => {
+      expect(
+        deliveryStates()
+          .map(({ endpoint, status, attempts }) => ({
+            endpoint,
+            status,
+            attempts,
+          }))
+          .sort((a, b) => a.endpoint.localeCompare(b.endpoint)),
+      ).toEqual([
+        { endpoint: fcmEndpoint('failed'), status: 'FAILED', attempts: 1 },
+        { endpoint: fcmEndpoint('pending'), status: 'SENT', attempts: 1 },
+        { endpoint: fcmEndpoint('sent'), status: 'SENT', attempts: 1 },
+      ]);
+    });
+    expect(sender.sent.map(({ target }) => target.endpoint)).toEqual([
+      fcmEndpoint('pending'),
+    ]);
+  });
+
   it('upgrades a schema version 8 database and keeps notifications working', async () => {
     configurePush();
     await startWithParents();
@@ -711,7 +1022,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
 
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 10,
+      user_version: 11,
     });
     await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
     await monitorChildA();

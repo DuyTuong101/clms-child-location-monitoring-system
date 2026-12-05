@@ -151,6 +151,22 @@ const migrations = [
   CREATE INDEX notification_deliveries_by_status ON notification_deliveries (status);`,
   `ALTER TABLE child_latest_locations
     ADD COLUMN after_gps_jump INTEGER NOT NULL DEFAULT 0 CHECK (after_gps_jump IN (0, 1));`,
+  `CREATE TABLE notification_deliveries_v11 (
+    alert_id TEXT NOT NULL REFERENCES alert_notifications (alert_id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL REFERENCES push_subscriptions (endpoint) ON DELETE CASCADE,
+    status TEXT NOT NULL CHECK (status IN ('PENDING', 'SENT', 'FAILED', 'EXPIRED')),
+    attempts INTEGER NOT NULL CHECK (attempts >= 0),
+    next_attempt_at INTEGER NOT NULL,
+    attempted_at INTEGER,
+    PRIMARY KEY (alert_id, endpoint)
+  ) STRICT;
+  INSERT INTO notification_deliveries_v11 (alert_id, endpoint, status, attempts, next_attempt_at, attempted_at)
+  SELECT alert_id, endpoint, status, CASE status WHEN 'PENDING' THEN 0 ELSE 1 END, 0, attempted_at
+  FROM notification_deliveries;
+  DROP TABLE notification_deliveries;
+  ALTER TABLE notification_deliveries_v11 RENAME TO notification_deliveries;
+  CREATE INDEX notification_deliveries_by_endpoint ON notification_deliveries (endpoint);
+  CREATE INDEX notification_deliveries_due ON notification_deliveries (status, next_attempt_at);`,
 ];
 
 @Injectable()
