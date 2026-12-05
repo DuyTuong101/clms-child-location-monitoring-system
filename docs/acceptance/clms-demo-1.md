@@ -344,7 +344,7 @@ The worker covers every row in `notification_deliveries`, so SCRUM-23 GPS-loss w
 
 ## SCRUM-23 GPS loss warnings
 
-Verified locally on this branch against frontend branch `scrum-23-gps-stopped` with isolated SQLite files. Backend lint, typecheck, 57 unit tests, 186 HTTP E2E tests, and build passed. The E2E run included [14 GPS loss tests](../../backend/test/gps-loss-warnings.e2e-spec.ts), which start the backend and the watchdog on one database, control `Date`, and let the 250 ms sweep run on real timers. Deadline, interruption, snapshot, push, and health tests failed before their implementation. The activation, restart, and upgrade tests passed on first run because the general sweep and migration already covered them. Frontend lint, 35 unit tests, typecheck, and build passed, and the SCRUM-13 to SCRUM-23 browser suites passed.
+Verified locally on this branch against frontend `e4ec0b9` from [CLMS-FE PR #22](https://github.com/giabao182/CLMS-FE/pull/22) with isolated SQLite files. Backend lint, typecheck, 57 unit tests, 186 HTTP E2E tests, and build passed. The E2E run included [14 GPS loss tests](../../backend/test/gps-loss-warnings.e2e-spec.ts), which start the backend and the watchdog on one database, control `Date`, and let the 250 ms sweep run on real timers. Deadline, interruption, snapshot, push, and health tests failed before their implementation. The activation, restart, and upgrade tests passed on first run because the general sweep and migration already covered them. Frontend lint, 35 unit tests, typecheck, and build passed, and the SCRUM-13 to SCRUM-23 browser suites passed.
 
 | Status | Check | Observed result |
 | --- | --- | --- |
