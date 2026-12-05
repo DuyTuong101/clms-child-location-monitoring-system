@@ -1310,6 +1310,32 @@ describe('Geofence monitoring (e2e)', () => {
       },
     );
 
+    it('holds an open outside episode through a disagreement', async () => {
+      await pair();
+      await saveGeofence(circle).expect(200);
+      await sendPosition('first-exit', 0).expect(204);
+      const enabled = await setMonitoring(true).expect(200);
+      const alert = expectAlert(enabled.body, 0);
+
+      const fault = disagree();
+      await sendPosition('outside-while-disagreeing', 1_000).expect(204);
+      await readGeofence().expect(200, monitored('UNKNOWN'));
+      await sendPosition('inside-while-disagreeing', 2_000, inside).expect(204);
+      await readGeofence().expect(200, monitored('UNKNOWN'));
+
+      fault.mockRestore();
+      await sendPosition('agreed-outside', 3_000).expect(204);
+      await readGeofence().expect(200, {
+        ...monitored('OUTSIDE'),
+        activeAlert: alert,
+      });
+      await sendPosition('agreed-inside', 4_000, inside).expect(204);
+      await readGeofence().expect(200, monitored('INSIDE'));
+      await sendPosition('next-exit', 5_000).expect(204);
+      const next = await readGeofence().expect(200);
+      expect(expectAlert(next.body, 5_000).id).not.toBe(alert.id);
+    });
+
     it('accepts an answer that arrives exactly at the 100 ms budget', async () => {
       await pair();
       await saveGeofence(circle).expect(200);
