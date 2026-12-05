@@ -7,10 +7,12 @@
 3. From `backend/`, run `npm run build`, then `npm run demo:seed-children -- parent-a@example.test parent-b@example.test` with the registered addresses and the backend's `CLMS_DB_PATH` setting.
 4. Sign in as each parent and call `GET /children` to verify the assigned profile. The seed prints both IDs. Rerunning it for the same pair preserves IDs, owners, and edited names.
 
+A signed-in parent can also add a child on the website with **Add child** on the dashboard, or with `POST /children`. The seed stays the fixture for tests and the Demo 1 rehearsal.
+
 ## Prepare and pair the phone
 
 1. Use the [pairing architecture](../architecture/demo-1-pairing.md) to find the phone setup and identify the Arduino device and Thing.
-2. From `backend/`, run `npm run demo:issue-pairing-code -- <child-id> <device-id> <thing-id>` against the same `CLMS_DB_PATH` used by the API. Give the printed code to the intended parent. See the [pairing policy](../specs/clms-demo-1.md#accounts-devices-and-location-reports) for expiry and reissue.
+2. From `backend/`, run `npm run demo:issue-pairing-code -- <child-id> <device-id> <thing-id>`. For a profile added on the website, the child ID is the last segment of its profile URL, `/dashboard/children/<child-id>`. Run the command against the same `CLMS_DB_PATH` used by the API. Give the printed code to the intended parent. See the [pairing policy](../specs/clms-demo-1.md#accounts-devices-and-location-reports) for expiry and reissue.
 3. With the owner's session, POST the code and GET the pairing to verify both Arduino IDs.
 
 ## Requests and responses
@@ -22,14 +24,15 @@ Send bodies as `application/json`. Replace the angle-bracketed placeholders with
 | `POST /auth/register` | `{"email":"parent-a@example.test","password":"<demo-password>"}` | `201` with `{"id":"<parent-id>","email":"parent-a@example.test"}` |
 | `POST /auth/login` | Same fields as registration | `200` with the same account fields. Sets the `__Host-clms-session` cookie. |
 | `POST /auth/logout` | Empty | `204` with an empty body. Revokes the current session and clears the cookie. |
-| `GET /children` | Empty | `200` with an array such as `[{"id":"<child-id>","displayName":"Demo Child A"}]`, or `[]` when the parent has no profiles. |
+| `GET /children` | Empty | `200` with an array such as `[{"id":"<child-id>","displayName":"Demo Child A"}]`, or `[]` when the parent has no profiles. Profiles are sorted by display name, ignoring ASCII letter case, then by ID. |
+| `POST /children` | `{"displayName":"Minh Anh"}` | `201` with `{"id":"<child-id>","displayName":"Minh Anh"}`, a new profile owned by the signed-in parent. |
 | `GET /children/<child-id>` | Empty | `200` with `{"id":"<child-id>","displayName":"Demo Child A"}` for an owned profile. |
 | `PATCH /children/<child-id>` | `{"displayName":"Child A Updated"}` | `200` with `{"id":"<child-id>","displayName":"Child A Updated"}` for an owned profile. |
 | `POST /children/<child-id>/pairing` | `{"code":"<pairing-code>"}` | `201` with `{"pairing":{"deviceId":"<device-id>","thingId":"<thing-id>","pairedAt":"2026-01-01T00:00:00.000Z"}}`. |
 | `GET /children/<child-id>/pairing` | Empty | `200` with the same pairing shape, or `{"pairing":null}` when the owned profile has no device. |
 | `GET /children/<child-id>/location` | Empty | `200` with `{"childId":"<child-id>","location":{"lat":12.345678,"lon":98.765432,"updatedAt":"2026-01-01T00:00:00.125Z"},"locationStatus":"FRESH"}`. |
 
-Register with a valid email and a password of 12–128 UTF-16 code units. The API trims and lowercases email addresses and normalizes passwords with Unicode NFKC. The password hasher accepts up to 4,096 UTF-8 bytes after normalization. Send only `displayName` in a PATCH body. The trimmed name must contain 1–100 characters.
+Register with a valid email and a password of 12–128 UTF-16 code units. The API trims and lowercases email addresses and normalizes passwords with Unicode NFKC. The password hasher accepts up to 4,096 UTF-8 bytes after normalization. Send only `displayName` in a POST or PATCH body to `/children`. The trimmed name must contain 1–100 characters. Display names need not be unique. An invalid body creates or changes nothing.
 
 The pairing POST accepts only the code field. It trims the code and uppercases it before validating its 12-character Base32 Crockford format. `pairedAt` is the UTC timestamp of the association.
 
