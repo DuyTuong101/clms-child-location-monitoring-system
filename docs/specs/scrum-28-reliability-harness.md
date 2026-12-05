@@ -63,7 +63,7 @@ The run drives an in-process Nest application through Supertest, like the HTTP E
 4. Sends the case's position through the webhook with the current time as the Cloud update time.
 5. Reads the geofence snapshot through the parent API.
 
-Each case therefore makes four parent requests and one webhook request every six simulated seconds, which stays within the [SCRUM-25 defaults](scrum-25-rate-limits.md#configuration). The run uses no rate-limit overrides. Any `429`, a rejected save, a rejected report, or an unexpected status stops the run as a harness error.
+The parent signs in again every 600 cases, one simulated hour, so the run never outlives a parent session. Each case makes four parent requests and one webhook request every six simulated seconds, which stays within the [SCRUM-25 defaults](scrum-25-rate-limits.md#configuration). The run uses no rate-limit overrides. Any `429`, a rejected save, a rejected report, or an unexpected status stops the run as a harness error.
 
 The frozen test clock means the SCRUM-27 100 ms checker budget is never exceeded during the run. The run measures checker disagreement and exceptions, not timeouts.
 

@@ -28,6 +28,7 @@ type Snapshot = {
 
 const start = Date.parse('2026-01-01T00:00:00.000Z');
 const caseSpacingMs = 6_000;
+const casesPerSignIn = 600;
 const token = Buffer.alloc(32, 7).toString('base64url');
 const fixture = JSON.parse(
   readFileSync(
@@ -75,8 +76,7 @@ export async function startReliabilityApp(): Promise<ReliabilityApp> {
     database,
     parents.map(({ email }) => email),
   );
-  const login = await client().post('/auth/login').send(parents[0]).expect(200);
-  const cookie = readSessionCookie(login).split(';')[0];
+  const cookie = await signIn(app);
   const code = issuePairingCode(database, {
     profileId: childId,
     deviceId: fixture.device_id,
@@ -89,6 +89,16 @@ export async function startReliabilityApp(): Promise<ReliabilityApp> {
     .expect(201);
 
   return { app, dbDirectory, childId, cookie };
+}
+
+async function signIn(app: INestApplication<App>): Promise<string> {
+  const login = await request(app.getHttpServer())
+    .post('/auth/login')
+    .send(parents[0]);
+  if (login.status !== 200) {
+    throw new Error(`Signing in answered ${login.status}`);
+  }
+  return readSessionCookie(login).split(';')[0];
 }
 
 export async function stopReliabilityApp(context: ReliabilityApp | undefined) {
@@ -117,12 +127,16 @@ export async function runCases(
 }
 
 async function runCase(
-  { app, childId, cookie }: ReliabilityApp,
+  context: ReliabilityApp,
   item: ReliabilityCase,
   step: number,
 ): Promise<CaseOutcome> {
   const now = start + step * caseSpacingMs;
   vi.setSystemTime(now);
+  if (step % casesPerSignIn === 0) {
+    context.cookie = await signIn(context.app);
+  }
+  const { app, childId, cookie } = context;
   const reportedAt = new Date(now).toISOString();
   const geofencePath = `/children/${childId}/geofence`;
   const client = () => request(app.getHttpServer());
