@@ -206,3 +206,19 @@ Verified locally on Node.js 22.23.2 with isolated SQLite files and controlled cl
 | Pass | Held outside episode | During an open episode, disagreements at outside and inside positions gave `UNKNOWN` and hid the alert. An agreed `OUTSIDE` restored the same alert ID and opening data, an agreed `INSIDE` closed it, and the next exit opened a new alert. |
 
 The time budget is checked after a checker returns, so a checker that never returns still blocks the request. See the [SCRUM-27 spec](../specs/scrum-27-geofence-cross-check.md) for scope and decisions. [SCRUM-27](https://clms-ase.atlassian.net/browse/SCRUM-27) tracks acceptance.
+
+## SCRUM-28 classification and alert reliability
+
+Verified locally on Node.js 22.23.2 with an isolated SQLite file and a controlled clock. Backend lint, typecheck, 58 unit tests, 124 HTTP E2E tests, and build passed. The unit run included 43 [reliability harness tests](../../backend/test/reliability/). The E2E run included a 200-case fixed-seed sample through the HTTP API.
+
+Rerun the measurement from `backend/` with `CLMS_RELIABILITY_SEED=4147280819 npm run test:reliability`. Leave out the seed to draw a new one. `CLMS_RELIABILITY_CASES` changes the case count. The run used the default rate limits and finished in about eight minutes.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | REL-1 classification | 10,000 of 10,000 valid, fresh reports were classified as the oracle expected (100.000%). No report returned `UNKNOWN`. |
+| Pass | REL-2 alert creation | 4,752 of 4,752 out-of-area events during active monitoring created an alert with the reported position and update time (100.000%). No inside report produced an alert. |
+| Pass | Case mix | 5,000 circles: 2,500 near the boundary, 1,250 clearly inside, and 1,250 clearly outside. 5,000 four-point geofences: 2,000 near the boundary, 1,250 clearly inside, 1,250 clearly outside, and 500 exactly on the boundary. 500 shapes crossed the 180° meridian. |
+| Pass | Oracle independence | A unit test confirmed that the oracle, generator, and report import only Node built-ins and each other, and that no harness module imports backend geofence code. The oracle uses a chord distance and a triangle split, unlike either geofence checker. |
+| Pass | Harness errors | A rejected geofence save stopped the run with the case number and status. The first full attempt stopped at case 4,800 when the parent session expired. The harness now signs in again every 600 cases. |
+
+The frozen test clock keeps the 100 ms checker budget from tripping, so the run does not measure timeouts. See the [SCRUM-28 spec](../specs/scrum-28-reliability-harness.md) for test conditions and scope. [SCRUM-28](https://clms-ase.atlassian.net/browse/SCRUM-28) tracks acceptance.

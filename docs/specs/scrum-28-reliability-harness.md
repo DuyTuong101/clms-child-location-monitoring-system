@@ -1,6 +1,6 @@
 # SCRUM-28 classification and alert reliability
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 
