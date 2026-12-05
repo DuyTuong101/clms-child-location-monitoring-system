@@ -65,7 +65,7 @@ export async function startReliabilityApp(): Promise<ReliabilityApp> {
     logger: ['error'],
   });
   configureHttp(app);
-  await app.init();
+  await app.listen(0, '127.0.0.1');
 
   const client = () => request(app.getHttpServer());
   for (const parent of parents) {
