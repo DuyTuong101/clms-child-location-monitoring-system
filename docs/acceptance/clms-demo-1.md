@@ -275,6 +275,6 @@ Verified CLMS-FE revision `9b86040dc557b904c98dc65e299e58fdfae4b25a`, rebased on
 | Pass | Add child on the website | Both Add child links opened the page, and Cancel returned to the overview. Blank and 101-character names showed the field error and created nothing. A double submit created one profile. The parent landed on the new profile with “No device paired.”, Back reached the overview, and two children listed as An, Minh Anh. |
 | Pass | Isolation on the website | Parent B neither listed nor opened parent A's child and saw “This child profile is unavailable for your account.” |
 | Pass | Layout | The Add child page had no horizontal scroll at 390 and 1280 px, showed focus on the field and both buttons, and passed the parent-facing scan. |
-| Pending | Frontend pin | Pin the merged CLMS-FE revision and run Backend CI on the merged revision. |
+| Pending | Integrated verification | Run Backend CI on the merged revision. |
 
-See the [SCRUM-21 spec](../specs/scrum-21-create-child-profile.md) for scope and decisions. [SCRUM-21](https://clms-ase.atlassian.net/browse/SCRUM-21) tracks acceptance.
+CLMS pins frontend `daa57496842c82ffd8afcde78e78d5bb772edad4`, the merge of PR #18, whose tree matches the verified revision. See the [SCRUM-21 spec](../specs/scrum-21-create-child-profile.md) for scope and decisions. [SCRUM-21](https://clms-ase.atlassian.net/browse/SCRUM-21) tracks acceptance.

@@ -1,6 +1,6 @@
 # SCRUM-21 create a child profile from the dashboard
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 
@@ -105,4 +105,4 @@ After all slices are green, run the backend lint, typecheck, unit tests, HTTP E2
 
 ## Further Notes
 
-Deliver in order: this spec, a CLMS-FE pull request, then a CLMS pull request with the backend route, docs, and a pin of the merged frontend revision. SCRUM-20 and SCRUM-22 change CLMS-FE at the same time, so this frontend branch rebases on the latest CLMS-FE `main` before merge, and the CLMS pull request pins the latest merged `main`. The [SCRUM-21 issue](https://clms-ase.atlassian.net/browse/SCRUM-21) tracks acceptance.
+Deliver in order: this spec, a CLMS-FE pull request, then a CLMS pull request with the backend route, docs, and a pin of the merged frontend revision. Frontend work landed in [CLMS-FE PR #18](https://github.com/giabao182/CLMS-FE/pull/18), merged at `daa5749`, and CLMS pins that revision. SCRUM-20 and SCRUM-22 change CLMS-FE at the same time, so this frontend branch rebases on the latest CLMS-FE `main` before merge, and the CLMS pull request pins the latest merged `main`. The [SCRUM-21 issue](https://clms-ase.atlassian.net/browse/SCRUM-21) tracks acceptance.
