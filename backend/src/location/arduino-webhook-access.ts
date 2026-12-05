@@ -5,6 +5,12 @@ import type { RequestHandler } from 'express';
 export const ARDUINO_WEBHOOK_ROUTE = 'webhooks/arduino/gps';
 export const arduinoWebhookPath = `/${ARDUINO_WEBHOOK_ROUTE}`;
 
+export function isArduinoWebhookPath(path: string): boolean {
+  return (
+    path === arduinoWebhookPath || path.startsWith(`${arduinoWebhookPath}/`)
+  );
+}
+
 @Injectable()
 export class ArduinoWebhookAccess {
   private readonly token: Buffer | undefined;

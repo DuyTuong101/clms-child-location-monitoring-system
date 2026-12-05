@@ -15,7 +15,8 @@ npm run start:dev
 Open `http://localhost:3000/` and check that the loopback API returns `Hello World!`.
 Set `PORT` to change the port. Startup creates and migrates the SQLite file at
 `.data/clms-demo-1.sqlite` relative to `backend/`. Set `CLMS_DB_PATH` to use
-another local file.
+another local file. To tune sign-in and request limits, set the variables in the
+[SCRUM-25 configuration table](../docs/specs/scrum-25-rate-limits.md#configuration).
 
 To run the compiled API, use these commands from `backend/`.
 

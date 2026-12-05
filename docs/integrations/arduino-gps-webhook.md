@@ -36,6 +36,7 @@ After authentication, payload validation, and pairing checks, record the event I
 | `400` | The JSON or GPS fields are invalid, or a new event's valid timestamp is too old or in the future. A structurally valid event from the paired device is remembered even when rejected for age. |
 | `403` | The device is outside the token's scope, the device is unpaired, or the Thing does not match. |
 | `404` | The receiver is disabled, the URL is missing a valid token, or the method or path does not match. |
+| `429` | The device exceeded its [webhook request limit](../specs/scrum-25-rate-limits.md#request-rate-limits). `Retry-After` gives the whole seconds to wait. The report is not recorded. |
 
 ## Run the live demo receiver on Windows
 

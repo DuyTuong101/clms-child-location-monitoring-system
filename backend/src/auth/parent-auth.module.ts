@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   HttpCode,
+  Ip,
   Module,
   Post,
   UnauthorizedException,
@@ -13,6 +14,7 @@ import {
 } from '@nestjs/authentication';
 import { PARENT_AUTH_ROUTE } from '../configure-http.js';
 import { DatabaseModule } from '../database/sqlite-database.js';
+import { RateLimitSettingsModule } from '../rate-limits/rate-limit-settings.js';
 import {
   loginBody,
   ParentCredentials,
@@ -24,12 +26,18 @@ import {
   ParentCookieProvider,
   SqliteParentSessionStore,
 } from './parent-sessions.js';
+import {
+  InMemorySignInFailureStore,
+  SignInAttempts,
+  SignInFailureStore,
+} from './sign-in-attempts.js';
 
 @Controller(PARENT_AUTH_ROUTE)
 class ParentAuthController {
   constructor(
     private readonly credentials: ParentCredentials,
     private readonly signIn: SignInService,
+    private readonly attempts: SignInAttempts,
   ) {}
 
   @Public()
@@ -45,8 +53,11 @@ class ParentAuthController {
   @HttpCode(200)
   async login(
     @Body({ schema: loginBody }) input: ParentCredentialsInput,
+    @Ip() client: string,
   ): Promise<ParentAccount> {
+    const attempt = this.attempts.reserve({ account: input.email, client });
     const parent = await this.credentials.verify(input);
+    attempt.succeeded();
     await this.signIn.signIn(parent.id, { method: 'password' });
     return parent;
   }
@@ -63,6 +74,7 @@ class ParentAuthController {
 @Module({
   imports: [
     DatabaseModule,
+    RateLimitSettingsModule,
     AuthenticationModule.forRoot({
       session: {
         cookieName: '__Host-clms-session',
@@ -77,6 +89,8 @@ class ParentAuthController {
     ParentCredentials,
     ParentCookieProvider,
     SqliteParentSessionStore,
+    SignInAttempts,
+    { provide: SignInFailureStore, useClass: InMemorySignInFailureStore },
   ],
 })
 export class ParentAuthModule {}
