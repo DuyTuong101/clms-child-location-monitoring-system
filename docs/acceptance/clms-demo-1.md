@@ -192,3 +192,17 @@ The local backend on Node.js 22.23.2 passed lint, typecheck, 1 unit test, 100 HT
 | Pending | Integrated verification | Run Backend CI on the merged revision. Rehearse sign-in and monitoring on the website with the defaults during the SCRUM-16 live rehearsal. |
 
 All local clients share the loopback address, so the per-client limits act as one shared bucket in Demo 1. Restarting the backend clears the counters. See the [SCRUM-25 spec](../specs/scrum-25-rate-limits.md) for the limits, configuration, and load-test guidance. [SCRUM-25](https://clms-ase.atlassian.net/browse/SCRUM-25) tracks acceptance.
+
+## SCRUM-27 geofence cross-check
+
+Verified locally on Node.js 22.23.2 with isolated SQLite files and controlled clocks. Backend lint, typecheck, 14 unit tests, 93 HTTP E2E tests, and build passed. The E2E run included [12 cross-check tests](../../backend/test/circular-geofence.e2e-spec.ts) that inject faults into each checker in turn. The unit run included [13 secondary checker tests](../../backend/src/geofences/secondary-geofence-checker.spec.ts).
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Secondary checker reference cases | The secondary checker matched the expected class for interior, exterior, and exact boundary points of both shapes. Cases included the equatorial boundary circle, circles at the antimeridian and both poles, and every SCRUM-11 polygon case. |
+| Pass | Agreement leaves behavior unchanged | All 81 pre-existing HTTP E2E tests passed with both real checkers. A seeded local sweep of 20,000 near-boundary circles and 20,000 near-boundary four-point areas found no disagreement between the checkers. |
+| Pass | Disagreement | For each checker, an inverted answer gave `UNKNOWN` on activation, on accepted GPS, and on a geometry change. Neither an inside nor an outside position published a classification. A later agreed `OUTSIDE` opened an alert with its own opening data, which showed that no alert had opened during the disagreement. |
+| Pass | Exception, invalid answer, and timeout | For each checker, a thrown error, a non-boolean answer, and an answer after 101 ms each gave `UNKNOWN` without an alert. The backend logged the child ID, the checker, and `EXCEPTION` or `TIMEOUT` without coordinates. An answer at exactly 100 ms was accepted. |
+| Pass | Held outside episode | During an open episode, disagreements at outside and inside positions gave `UNKNOWN` and hid the alert. An agreed `OUTSIDE` restored the same alert ID and opening data, an agreed `INSIDE` closed it, and the next exit opened a new alert. |
+
+The time budget is checked after a checker returns, so a checker that never returns still blocks the request. See the [SCRUM-27 spec](../specs/scrum-27-geofence-cross-check.md) for scope and decisions. [SCRUM-27](https://clms-ase.atlassian.net/browse/SCRUM-27) tracks acceptance.

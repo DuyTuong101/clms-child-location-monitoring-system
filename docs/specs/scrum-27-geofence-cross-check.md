@@ -1,6 +1,6 @@
 # SCRUM-27 geofence cross-check
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 
@@ -45,7 +45,7 @@ Classify every position with two independently designed **geofence checkers** ag
 
 ## Testing Decisions
 
-Test external behavior through the existing [geofence HTTP suite](../../backend/test/circular-geofence.e2e-spec.ts): Vitest and Supertest, fictitious profiles, the sanitized fixture, isolated SQLite files, and controlled clocks. Replace one checker provider with a Vitest mock through the Nest testing module to inject faults. Unit-test the secondary checker as a pure module against reference cases.
+Test external behavior through the existing [geofence HTTP suite](../../backend/test/circular-geofence.e2e-spec.ts): Vitest and Supertest, fictitious profiles, the sanitized fixture, isolated SQLite files, and controlled clocks. Inject faults by spying on one checker provider from the Nest application with a Vitest mock. Unit-test the secondary checker as a pure module against reference cases.
 
 Run each slice in order. Observe a failing assertion for the new behavior, implement the smallest change, and rerun to green before starting the next slice.
 
