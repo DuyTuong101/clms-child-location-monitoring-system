@@ -14,6 +14,7 @@ import {
 
 const token = Buffer.alloc(32, 3).toString('base64url');
 const load = { devices: 4, warmupSeconds: 1, durationSeconds: 3 };
+const loadTestTimeoutMs = 30_000;
 
 function expectOrdered(summary: LatencySummary) {
   expect(summary.p50).toBeGreaterThan(0);
@@ -73,5 +74,24 @@ describe('GPS-to-result latency load (e2e)', () => {
     expect(report.verifiedDevices).toBe(load.devices);
     expect(report.geofenceShapes).toEqual({ CIRCLE: 2, POLYGON: 2 });
     expect(report.passed).toBe(true);
-  });
+  }, loadTestTimeoutMs);
+
+  it('counts refused reports and the stale result of an unlisted device as errors that fail the run', async () => {
+    const baseUrl = await startApp(loadDeviceIds(load.devices - 1));
+
+    const report = await runGpsLatencyLoad({
+      baseUrl,
+      database: app!.get(SqliteDatabase),
+      webhookToken: token,
+      ...load,
+    });
+
+    const reportsPerDevice = load.warmupSeconds + load.durationSeconds;
+    expect(report.errors.status).toEqual({ '403': reportsPerDevice });
+    expect(report.errors.network).toBe(0);
+    expect(report.errors.mismatches).toBe(1);
+    expect(report.verifiedDevices).toBe(load.devices - 1);
+    expect(report.gpsToResult.p95).toBeLessThan(1_000);
+    expect(report.passed).toBe(false);
+  }, loadTestTimeoutMs);
 });
