@@ -1,6 +1,6 @@
 # SCRUM-20 drag a circular geofence on the street map
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 
