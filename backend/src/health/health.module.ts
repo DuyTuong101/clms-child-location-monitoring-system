@@ -9,6 +9,10 @@ import { Public } from '@nestjs/authentication';
 import { HEALTH_ROUTE } from '../configure-http.js';
 import { DatabaseModule, SqliteDatabase } from '../database/sqlite-database.js';
 import { SkipRequestLimits } from '../rate-limits/rate-limits.module.js';
+import {
+  type WatchdogState,
+  watchdogState,
+} from '../watchdog/watchdog-heartbeat.js';
 
 @Controller(HEALTH_ROUTE)
 @SkipRequestLimits()
@@ -19,13 +23,16 @@ class HealthController {
 
   @Public()
   @Get()
-  report(): { status: 'ok' } {
+  report(): { status: 'ok'; watchdog: WatchdogState } {
     const health = this.database.health();
     if (health !== 'usable') {
       this.logger.warn(`Health check failed: database ${health}.`);
       throw new ServiceUnavailableException();
     }
-    return { status: 'ok' };
+    return {
+      status: 'ok',
+      watchdog: watchdogState(this.database.connection, Date.now()),
+    };
   }
 }
 

@@ -80,13 +80,21 @@ One browser's permission for CLMS to show a parent's notifications while the web
 
 The record that an **out-of-area alert** must be pushed to the parent who owns the **child profile**. Each **out-of-area alert** has exactly one.
 
+**Monitoring interruption**
+
+A period while **monitoring** is on in which CLMS has no usable position for the **child profile**: none was ever received, or the latest is too old. It ends when a fresh position arrives or **monitoring** is turned off.
+
+**Monitoring interruption warning**
+
+The record that opened a **monitoring interruption**, naming the **child profile** and the time of the last position. Each **monitoring interruption** has exactly one. It is distinct from an **out-of-area alert** and never states that the child is inside the **geofence**.
+
 **Notification delivery**
 
-The sending of one **alert notification** to one **push subscription**, and whether it is still pending, was sent, failed for good, or expired.
+The sending of one **alert notification** or **monitoring interruption warning** to one **push subscription**, and whether it is still pending, was sent, failed for good, or expired.
 
 **Expired delivery**
 
-A **notification delivery** that CLMS stopped retrying because its **out-of-area alert** closed or the retry window ended before the push service accepted it.
+A **notification delivery** that CLMS stopped retrying because its **out-of-area alert** closed, its **monitoring interruption** ended, or the retry window ended before the push service accepted it.
 
 **Two-step verification**
 

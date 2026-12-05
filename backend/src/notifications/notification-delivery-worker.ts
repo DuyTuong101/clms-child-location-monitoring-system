@@ -8,18 +8,30 @@ import { SqliteDatabase } from '../database/sqlite-database.js';
 import { PushSender, type PushTarget } from './push-sender.js';
 import { WebPushSettings } from './web-push-settings.js';
 
+type DeliveryKey = (
+  { alertId: string; warningId: null } | { alertId: null; warningId: string }
+) & { endpoint: string };
+
 type DueDelivery = {
-  alertId: string;
-  childId: string;
-  childName: string;
-  lat: number;
-  lon: number;
-  reportedAt: number;
+  key: DeliveryKey;
+  subject: string;
   target: PushTarget;
+  topic: string;
+  payload: string;
   attempts: number;
 };
 
-type DueDeliveryRow = Omit<DueDelivery, 'target'> & PushTarget;
+type DueDeliveryRow = DeliveryKey & {
+  p256dh: string;
+  auth: string;
+  attempts: number;
+  childId: string;
+  childName: string;
+  lat: number | null;
+  lon: number | null;
+  reportedAt: number | null;
+  lastPositionAt: number | null;
+};
 
 type SendOutcome = 'SENT' | 'GONE' | 'RETRY' | 'FAILED';
 
@@ -27,6 +39,7 @@ const runIntervalMs = 1000;
 const firstRetryDelayMs = 5000;
 const maxRetryDelayMs = 300_000;
 const retryWindowMs = 3_600_000;
+const claimLeaseMs = 60_000;
 
 function sendOutcome(status: number | undefined): SendOutcome {
   if (status === undefined || status === 408 || status === 429) {
@@ -45,12 +58,64 @@ function retryDelay(attempts: number): number {
   return Math.min(firstRetryDelayMs * 2 ** (attempts - 1), maxRetryDelayMs);
 }
 
+function isoTime(time: number | null): string | null {
+  return time === null ? null : new Date(time).toISOString();
+}
+
+function pushMessage(row: DueDeliveryRow) {
+  const { childId, childName } = row;
+  if (row.alertId !== null) {
+    return {
+      id: row.alertId,
+      subject: `alert ${row.alertId}`,
+      payload: {
+        kind: 'OUT_OF_AREA',
+        alertId: row.alertId,
+        childId,
+        childName,
+        lat: row.lat,
+        lon: row.lon,
+        updatedAt: isoTime(row.reportedAt),
+      },
+    };
+  }
+  return {
+    id: row.warningId,
+    subject: `warning ${row.warningId}`,
+    payload: {
+      kind: 'GPS_LOSS',
+      warningId: row.warningId,
+      childId,
+      childName,
+      lastUpdatedAt: isoTime(row.lastPositionAt),
+    },
+  };
+}
+
+function dueDelivery(row: DueDeliveryRow): DueDelivery {
+  const { id, subject, payload } = pushMessage(row);
+  const { endpoint, p256dh, auth, attempts } = row;
+  const key = (
+    row.alertId === null
+      ? { alertId: null, warningId: row.warningId, endpoint }
+      : { alertId: row.alertId, warningId: null, endpoint }
+  ) satisfies DeliveryKey;
+  return {
+    key,
+    subject,
+    target: { endpoint, p256dh, auth },
+    topic: id.replaceAll('-', ''),
+    payload: JSON.stringify(payload),
+    attempts,
+  };
+}
+
 @Injectable()
 export class NotificationDeliveryWorker
   implements OnModuleInit, OnModuleDestroy
 {
   private readonly logger = new Logger(NotificationDeliveryWorker.name);
-  private readonly inProgress = new Map<string, Promise<void>>();
+  private readonly inProgress = new Set<Promise<void>>();
   private timer: NodeJS.Timeout | undefined;
 
   constructor(
@@ -69,7 +134,7 @@ export class NotificationDeliveryWorker
   async onModuleDestroy(): Promise<void> {
     clearInterval(this.timer);
     this.timer = undefined;
-    await Promise.allSettled(this.inProgress.values());
+    await Promise.allSettled(this.inProgress);
   }
 
   wake(): void {
@@ -81,12 +146,11 @@ export class NotificationDeliveryWorker
   private run(): void {
     this.expireStale();
     for (const delivery of this.dueDeliveries()) {
-      const key = `${delivery.alertId}\n${delivery.target.endpoint}`;
-      if (!this.inProgress.has(key)) {
-        this.inProgress.set(
-          key,
-          this.deliver(delivery).finally(() => this.inProgress.delete(key)),
+      if (this.claim(delivery.key)) {
+        const sending = this.deliver(delivery).finally(() =>
+          this.inProgress.delete(sending),
         );
+        this.inProgress.add(sending);
       }
     }
   }
@@ -95,19 +159,26 @@ export class NotificationDeliveryWorker
     try {
       this.database.connection
         .prepare(
-          `UPDATE notification_deliveries SET status = 'EXPIRED'
+          `UPDATE notification_deliveries SET status = 'EXPIRED', claimed_until = NULL
            WHERE status = 'PENDING' AND (
-             NOT EXISTS (
-               SELECT 1 FROM child_open_geofence_alerts AS alert
-               WHERE alert.id = notification_deliveries.alert_id
-             ) OR EXISTS (
-               SELECT 1 FROM alert_notifications AS notification
-               WHERE notification.alert_id = notification_deliveries.alert_id
-                 AND notification.created_at <= ?
-             )
+             (alert_id IS NOT NULL AND (
+               NOT EXISTS (
+                 SELECT 1 FROM child_open_geofence_alerts AS alert
+                 WHERE alert.id = notification_deliveries.alert_id
+               ) OR EXISTS (
+                 SELECT 1 FROM alert_notifications AS notification
+                 WHERE notification.alert_id = notification_deliveries.alert_id
+                   AND notification.created_at <= $expiredBefore
+               )
+             )) OR
+             (warning_id IS NOT NULL AND EXISTS (
+               SELECT 1 FROM monitoring_warnings AS warning
+               WHERE warning.id = notification_deliveries.warning_id
+                 AND (warning.resolved_at IS NOT NULL OR warning.opened_at <= $expiredBefore)
+             ))
            )`,
         )
-        .run(Date.now() - retryWindowMs);
+        .run({ expiredBefore: Date.now() - retryWindowMs });
     } catch {
       this.logger.error('Stale push deliveries could not be expired.');
     }
@@ -117,25 +188,51 @@ export class NotificationDeliveryWorker
     try {
       const rows = this.database.connection
         .prepare(
-          `SELECT delivery.alert_id AS alertId, notification.child_profile_id AS childId,
+          `SELECT delivery.alert_id AS alertId, delivery.warning_id AS warningId,
+                  delivery.endpoint, subscription.p256dh, subscription.auth, delivery.attempts,
+                  coalesce(notification.child_profile_id, warning.child_profile_id) AS childId,
                   profile.display_name AS childName, notification.lat, notification.lon,
-                  notification.reported_at AS reportedAt, delivery.endpoint,
-                  subscription.p256dh, subscription.auth, delivery.attempts
+                  notification.reported_at AS reportedAt, warning.last_position_at AS lastPositionAt
            FROM notification_deliveries AS delivery
-           JOIN alert_notifications AS notification ON notification.alert_id = delivery.alert_id
-           JOIN child_profiles AS profile ON profile.id = notification.child_profile_id
+           LEFT JOIN alert_notifications AS notification ON notification.alert_id = delivery.alert_id
+           LEFT JOIN monitoring_warnings AS warning ON warning.id = delivery.warning_id
+           JOIN child_profiles AS profile
+             ON profile.id = coalesce(notification.child_profile_id, warning.child_profile_id)
            JOIN push_subscriptions AS subscription ON subscription.endpoint = delivery.endpoint
-           WHERE delivery.status = 'PENDING' AND delivery.next_attempt_at <= ?
+           WHERE delivery.status = 'PENDING' AND delivery.next_attempt_at <= $now
+             AND (delivery.claimed_until IS NULL OR delivery.claimed_until <= $now)
            ORDER BY delivery.next_attempt_at`,
         )
-        .all(Date.now()) as DueDeliveryRow[];
-      return rows.map(({ endpoint, p256dh, auth, ...delivery }) => ({
-        ...delivery,
-        target: { endpoint, p256dh, auth },
-      }));
+        .all({ now: Date.now() }) as DueDeliveryRow[];
+      return rows.map(dueDelivery);
     } catch {
       this.logger.error('Pending push deliveries could not be read.');
       return [];
+    }
+  }
+
+  private claim(key: DeliveryKey): boolean {
+    try {
+      return this.database.transaction(() => {
+        const now = Date.now();
+        const claimed = this.database.connection
+          .prepare(
+            `UPDATE notification_deliveries SET claimed_until = $claimedUntil
+             WHERE alert_id IS $alertId AND warning_id IS $warningId AND endpoint = $endpoint
+               AND status = 'PENDING' AND next_attempt_at <= $now
+               AND (claimed_until IS NULL OR claimed_until <= $now)
+               AND NOT EXISTS (
+                 SELECT 1 FROM monitoring_warnings AS warning
+                 WHERE warning.id = notification_deliveries.warning_id
+                   AND warning.resolved_at IS NOT NULL
+               )`,
+          )
+          .run({ ...key, now, claimedUntil: now + claimLeaseMs });
+        return claimed.changes === 1;
+      });
+    } catch {
+      this.logger.error('A pending push delivery could not be claimed.');
+      return false;
     }
   }
 
@@ -145,7 +242,7 @@ export class NotificationDeliveryWorker
     const attempts = delivery.attempts + 1;
     if (outcome !== 'SENT') {
       this.logger.warn(
-        `Push delivery for alert ${delivery.alertId} failed with status ${status ?? 'none'}.`,
+        `Push delivery for ${delivery.subject} failed with status ${status ?? 'none'}.`,
       );
     }
     switch (outcome) {
@@ -168,38 +265,38 @@ export class NotificationDeliveryWorker
     try {
       return await this.sender.send({
         target: delivery.target,
-        topic: delivery.alertId.replaceAll('-', ''),
-        payload: JSON.stringify({
-          alertId: delivery.alertId,
-          childId: delivery.childId,
-          childName: delivery.childName,
-          lat: delivery.lat,
-          lon: delivery.lon,
-          updatedAt: new Date(delivery.reportedAt).toISOString(),
-        }),
+        topic: delivery.topic,
+        payload: delivery.payload,
       });
     } catch {
       return undefined;
     }
   }
 
-  private removeGoneSubscription({ alertId, target }: DueDelivery): void {
+  private removeGoneSubscription({ key, subject, target }: DueDelivery): void {
     try {
-      this.database.connection
+      const { connection } = this.database;
+      connection
         .prepare(
           `DELETE FROM push_subscriptions
            WHERE endpoint = $endpoint AND p256dh = $p256dh AND auth = $auth`,
         )
         .run(target);
+      connection
+        .prepare(
+          `UPDATE notification_deliveries SET claimed_until = NULL
+           WHERE alert_id IS $alertId AND warning_id IS $warningId AND endpoint = $endpoint`,
+        )
+        .run(key);
     } catch {
       this.logger.error(
-        `The gone push subscription for alert ${alertId} could not be removed.`,
+        `The gone push subscription for ${subject} could not be removed.`,
       );
     }
   }
 
   private record(
-    { alertId, target }: DueDelivery,
+    { key, subject }: DueDelivery,
     outcome: {
       status: 'PENDING' | 'SENT' | 'FAILED';
       attempts: number;
@@ -210,21 +307,20 @@ export class NotificationDeliveryWorker
       this.database.connection
         .prepare(
           `UPDATE notification_deliveries
-           SET status = $status, attempts = $attempts, attempted_at = $now,
+           SET status = $status, attempts = $attempts, attempted_at = $now, claimed_until = NULL,
                next_attempt_at = coalesce($nextAttemptAt, next_attempt_at)
-           WHERE alert_id = $alertId AND endpoint = $endpoint
+           WHERE alert_id IS $alertId AND warning_id IS $warningId AND endpoint = $endpoint
              AND (status = 'PENDING' OR ($status = 'SENT' AND status = 'EXPIRED'))`,
         )
         .run({
           nextAttemptAt: null,
           ...outcome,
-          alertId,
-          endpoint: target.endpoint,
+          ...key,
           now: Date.now(),
         });
     } catch {
       this.logger.error(
-        `The outcome of the push delivery for alert ${alertId} could not be recorded.`,
+        `The outcome of the push delivery for ${subject} could not be recorded.`,
       );
     }
   }

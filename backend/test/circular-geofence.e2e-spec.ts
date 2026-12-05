@@ -126,6 +126,7 @@ describe('Geofence monitoring (e2e)', () => {
       monitoringEnabled: false,
       result: null,
       activeAlert: null,
+      monitoringWarning: null,
     };
   }
 
@@ -1042,6 +1043,8 @@ describe('Geofence monitoring (e2e)', () => {
       database.exec(`${removeTwoStepVerification}
                      ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
                      DROP TABLE notification_deliveries;
+                     DROP TABLE watchdog_heartbeats;
+                     DROP TABLE monitoring_warnings;
                      DROP TABLE alert_notifications;
                      DROP TABLE push_subscriptions;
                      DROP TABLE audit_records;
@@ -1126,7 +1129,7 @@ describe('Geofence monitoring (e2e)', () => {
       await readGeofence().expect(200, before.body);
       const { connection } = app.get(SqliteDatabase);
       const upgraded = connection.prepare('PRAGMA user_version').get();
-      expect(upgraded).toEqual({ user_version: 12 });
+      expect(upgraded).toEqual({ user_version: 13 });
       const migratedGeofence = connection
         .prepare(
           'SELECT result FROM child_geofences WHERE child_profile_id = ?',

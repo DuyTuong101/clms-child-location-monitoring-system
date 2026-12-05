@@ -14,7 +14,7 @@ const parent = {
   email: 'parent-a@example.test',
   password: 'A-fictitious-demo-password',
 };
-const healthy = { status: 'ok' };
+const healthy = { status: 'ok', watchdog: 'stale' };
 const unavailable = { statusCode: 503, message: 'Service Unavailable' };
 
 describe('Service health (e2e)', () => {

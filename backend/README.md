@@ -14,8 +14,10 @@ npm run start:dev
 ```
 
 Open `http://localhost:3000/health` and check that the loopback API returns
-`{"status":"ok"}`. It returns `503` when the SQLite database is unusable. See the
-[SCRUM-31 spec](../docs/specs/scrum-31-service-health.md#health-route).
+`{"status":"ok","watchdog":"running"}`. It returns `503` when the SQLite database
+is unusable, and `"watchdog":"stale"` when the watchdog below is not running. See
+the [SCRUM-31 spec](../docs/specs/scrum-31-service-health.md#health-route) and the
+[SCRUM-23 spec](../docs/specs/scrum-23-gps-loss-warnings.md#health).
 Set `PORT` to change the port. Startup creates and migrates the SQLite file at
 `.data/clms-demo-1.sqlite` relative to `backend/`, in write-ahead logging mode
 with `-wal` and `-shm` files beside it. Set `CLMS_DB_PATH` to use
@@ -44,6 +46,15 @@ To run the compiled API, use these commands from `backend/`.
 ```bash
 npm run build
 npm run start:prod
+```
+
+In a second terminal with the same `CLMS_DB_PATH` and push variables, start the
+watchdog that warns parents when a monitored child's GPS reports stop. It is a
+separate process, as the [SCRUM-23 spec](../docs/specs/scrum-23-gps-loss-warnings.md#watchdog-process)
+explains.
+
+```bash
+npm run start:watchdog
 ```
 
 ## Work on the backend
