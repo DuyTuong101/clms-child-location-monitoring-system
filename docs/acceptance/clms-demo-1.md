@@ -222,3 +222,13 @@ Rerun the measurement from `backend/` with `CLMS_RELIABILITY_SEED=4147280819 npm
 | Pass | Harness errors | A rejected geofence save stopped the run with the case number and status. The first full attempt stopped at case 4,800 when the parent session expired. The harness now signs in again every 600 cases. |
 
 The frozen test clock keeps the 100 ms checker budget from tripping, so the run does not measure timeouts. See the [SCRUM-28 spec](../specs/scrum-28-reliability-harness.md) for test conditions and scope. [SCRUM-28](https://clms-ase.atlassian.net/browse/SCRUM-28) tracks acceptance.
+
+## SCRUM-29 GPS-to-result latency under load
+
+Recorded before the measured run. See the [SCRUM-29 spec](../specs/scrum-29-gps-latency-load.md) for the full decisions.
+
+- **Start:** the load generator sends a GPS report to the webhook.
+- **End:** the load generator receives `204`. The report's position, **geofence result**, and any out-of-area alert are stored in the same transaction, so the result is readable. After the run, each owner's location and geofence reads must match the newest accepted report.
+- **Excluded:** Arduino Cloud, Apps Script, the tunnel, Caddy, and the website's two-second poll interval.
+- **Load:** 100 paired devices with monitoring on, one report per second each, 10 s warm-up and 60 s measured. Half use a circular geofence and half a four-point geofence. Each device alternates inside and outside every 10 reports. Each parent polls location and geofence every 2 s.
+- **Target:** GPS-to-result p95 under one second with no errors.

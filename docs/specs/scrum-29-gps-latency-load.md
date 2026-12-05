@@ -74,7 +74,7 @@ A single repeatable command starts the compiled backend in its own process with 
 - The command creates a temporary directory, generates a webhook token and the device and Thing IDs, seeds the database, starts the compiled backend on port 3106 with that database, the token, the device list, and the raised anonymous limit, and waits for it to answer. It then sets up, warms up, measures, verifies, stops the backend, and removes the directory, including after a failure.
 - It prints the load, the rate-limit values, Node.js version, platform, and CPU model, then GPS-to-result and parent read latency (sample count, p50, p95, p99, maximum in milliseconds) and errors grouped by status code, network failure, and result mismatch.
 - It exits with code `1` when GPS-to-result p95 is one second or more, when any error occurs, or when setup fails. Otherwise it exits with `0`.
-- The load logic is one module whose entry point takes the backend's base URL, the database path, the webhook token, and the load settings, and returns the report. The command wraps it with process and directory management. Tests call the module against an in-process backend.
+- The load logic is one module whose entry point takes the backend's base URL, a connection to its database, the webhook token, and the load settings, and returns the report. The command wraps it with process and directory management. Tests call the module against an in-process backend.
 
 ## Testing Decisions
 
