@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { INestApplication } from '@nestjs/common';
+import { type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -80,14 +80,17 @@ describe('GPS jump rejection (e2e)', () => {
       .send({ enabled });
   }
 
-  function sendPosition(offset: number, point: Point) {
-    events += 1;
+  function sendPosition(
+    offset: number,
+    point: Point,
+    eventId = `report-${(events += 1)}`,
+  ) {
     vi.setSystemTime(start + offset);
     return client()
       .post(webhookPath)
       .send({
         ...fixture,
-        event_id: `jump-${events}`,
+        event_id: eventId,
         values: fixture.values.map((entry) =>
           entry.name === 'Gps'
             ? { ...entry, value: point, updated_at: cloudTime(offset) }
@@ -139,6 +142,15 @@ describe('GPS jump rejection (e2e)', () => {
     await setMonitoring(true).expect(200);
   }
 
+  async function startApp() {
+    const module = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = module.createNestApplication({ logger: ['error'] });
+    configureHttp(app);
+    await app.init();
+  }
+
   beforeEach(async () => {
     events = 0;
     dbDirectory = mkdtempSync(join(tmpdir(), 'clms-gps-jump-e2e-'));
@@ -146,12 +158,7 @@ describe('GPS jump rejection (e2e)', () => {
     vi.stubEnv('CLMS_ARDUINO_WEBHOOK_TOKEN', token);
     vi.stubEnv('CLMS_ARDUINO_WEBHOOK_DEVICE_ID', fixture.device_id);
     vi.setSystemTime(start);
-    const module = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = module.createNestApplication({ logger: ['error'] });
-    configureHttp(app);
-    await app.init();
+    await startApp();
     await client().post('/auth/register').send(parent).expect(201);
     await client().post('/auth/register').send(otherParent).expect(201);
     [childId] = seedDemoChildren(app.get(SqliteDatabase), [
@@ -172,7 +179,7 @@ describe('GPS jump rejection (e2e)', () => {
     }
   });
 
-  it('keeps the previous position as last known and publishes UNKNOWN without an alert after a jump', async () => {
+  it('keeps the previous position as last known and publishes UNKNOWN without an out-of-area alert after a GPS jump', async () => {
     await monitorFrom(north(10));
     await expectResult('INSIDE');
 
@@ -188,7 +195,7 @@ describe('GPS jump rejection (e2e)', () => {
       .expect(({ body }) => expect(body).toEqual([]));
   });
 
-  it('rejects a jump that lands inside and keeps the open alert for the next plausible outside fix', async () => {
+  it('rejects a GPS jump that lands inside and keeps the open out-of-area alert for the next plausible outside GPS report', async () => {
     await monitorFrom(north(150));
     const opened = await expectResult('OUTSIDE');
     expect(opened.activeAlert).not.toBeNull();
@@ -204,7 +211,7 @@ describe('GPS jump rejection (e2e)', () => {
     await expectLocation(north(160), 2_000, 'FRESH');
   });
 
-  it('accepts the first fix after pairing, walking, highway driving and short noisy moves unchanged', async () => {
+  it('accepts the first GPS report after pairing, walking, highway driving and short noisy moves unchanged', async () => {
     await pair();
     await sendPosition(0, north(-5_000)).expect(204);
     await expectLocation(north(-5_000), 0, 'FRESH');
@@ -223,7 +230,7 @@ describe('GPS jump rejection (e2e)', () => {
     }
   });
 
-  it('rejects a jump while monitoring is off and still accepts the next plausible fix', async () => {
+  it('rejects a GPS jump while monitoring is off and still accepts the next plausible GPS report', async () => {
     await pair();
     await sendPosition(0, north(0)).expect(204);
     await sendPosition(2_000, north(104)).expect(204);
@@ -232,7 +239,7 @@ describe('GPS jump rejection (e2e)', () => {
     await expectLocation(north(60), 2_500, 'FRESH');
   });
 
-  it('accepts a fix unchecked once the last accepted fix is older than the freshness window', async () => {
+  it('accepts a GPS report unchecked once the last accepted position is older than the freshness window', async () => {
     await monitorFrom(north(10));
     await sendPosition(1_000, north(2_000)).expect(204);
     await sendPosition(5_000, north(2_000)).expect(204);
@@ -247,7 +254,7 @@ describe('GPS jump rejection (e2e)', () => {
     await expectLocation(north(2_000), 5_001, 'FRESH');
   });
 
-  it('finds no usable position when monitoring starts or the geofence changes after a jump', async () => {
+  it('finds no usable position when monitoring starts or the geofence changes after a GPS jump', async () => {
     await pair();
     await saveGeofence().expect(200);
     await sendPosition(0, north(10)).expect(204);
@@ -260,5 +267,30 @@ describe('GPS jump rejection (e2e)', () => {
     await sendPosition(2_500, north(3_000)).expect(204);
     await saveGeofence({ ...circle, radiusMeters: 200 }).expect(200);
     await expectResult('UNKNOWN');
+  });
+
+  it('logs a GPS jump, ignores its replay and keeps it across restart', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+    await monitorFrom(north(10));
+    await sendPosition(1_000, north(2_000), 'rejected-jump').expect(204);
+    expect(warn.mock.calls.flat()).toContainEqual(
+      expect.stringMatching(
+        new RegExp(
+          `^GPS jump rejected for child ${childId}: implied speed 199\\d m/s\\.$`,
+        ),
+      ),
+    );
+
+    await sendPosition(1_500, north(15), 'rejected-jump').expect(204);
+    await expectLocation(north(10), 0, 'LAST_KNOWN');
+
+    await app.close();
+    await startApp();
+    await expectLocation(north(10), 0, 'LAST_KNOWN');
+    await expectResult('UNKNOWN');
+
+    await sendPosition(2_000, north(20)).expect(204);
+    await expectLocation(north(20), 2_000, 'FRESH');
+    await expectResult('INSIDE');
   });
 });

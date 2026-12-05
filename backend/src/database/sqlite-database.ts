@@ -150,7 +150,7 @@ const migrations = [
   CREATE INDEX notification_deliveries_by_endpoint ON notification_deliveries (endpoint);
   CREATE INDEX notification_deliveries_by_status ON notification_deliveries (status);`,
   `ALTER TABLE child_latest_locations
-    ADD COLUMN suspect INTEGER NOT NULL DEFAULT 0 CHECK (suspect IN (0, 1));`,
+    ADD COLUMN after_gps_jump INTEGER NOT NULL DEFAULT 0 CHECK (after_gps_jump IN (0, 1));`,
 ];
 
 @Injectable()

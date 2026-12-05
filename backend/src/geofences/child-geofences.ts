@@ -329,7 +329,7 @@ export class ChildGeofences {
   private usablePosition(childId: string): GpsPosition | undefined {
     const position = this.database.connection
       .prepare(
-        `SELECT lat, lon, updated_at AS updatedAt FROM child_latest_locations WHERE child_profile_id = ? AND suspect = 0`,
+        `SELECT lat, lon, updated_at AS updatedAt FROM child_latest_locations WHERE child_profile_id = ? AND after_gps_jump = 0`,
       )
       .get(childId) as GpsPosition | undefined;
     return position && isUsableGpsTime(position.updatedAt, Date.now())

@@ -1,6 +1,6 @@
 # SCRUM-30 reject implausible GPS jumps
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 

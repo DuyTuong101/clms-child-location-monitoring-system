@@ -5,7 +5,7 @@ CREATE TEMP TABLE saved_v6_geofences AS
 CREATE TEMP TABLE saved_v6_alerts AS
   SELECT child_profile_id, id, lat, lon, updated_at
   FROM child_open_geofence_alerts;
-ALTER TABLE child_latest_locations DROP COLUMN suspect;
+ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
 DROP TABLE notification_deliveries;
 DROP TABLE alert_notifications;
 DROP TABLE push_subscriptions;

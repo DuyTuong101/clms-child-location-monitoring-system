@@ -1,6 +1,6 @@
 import { type GpsPosition, maxGpsAge } from './gps-position.js';
 
-const maxPlausibleSpeed = 50;
+const maxPlausibleSpeedMetersPerSecond = 50;
 const minElapsedMs = 1_000;
 const earthRadiusMeters = 6_371_008.8;
 
@@ -19,7 +19,7 @@ function distanceMeters(from: GpsPosition, to: GpsPosition): number {
   return 2 * earthRadiusMeters * Math.asin(Math.min(1, Math.sqrt(haversine)));
 }
 
-export function impliedJumpSpeed(
+export function gpsJumpSpeed(
   anchor: GpsPosition,
   next: GpsPosition,
 ): number | undefined {
@@ -29,5 +29,5 @@ export function impliedJumpSpeed(
   }
   const speed =
     distanceMeters(anchor, next) / (Math.max(elapsedMs, minElapsedMs) / 1_000);
-  return speed > maxPlausibleSpeed ? speed : undefined;
+  return speed > maxPlausibleSpeedMetersPerSecond ? speed : undefined;
 }

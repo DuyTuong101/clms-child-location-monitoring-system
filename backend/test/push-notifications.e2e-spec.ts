@@ -700,7 +700,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
     app = undefined;
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      downgraded.exec(`ALTER TABLE child_latest_locations DROP COLUMN suspect;
+      downgraded.exec(`ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
                        DROP TABLE notification_deliveries;
                        DROP TABLE alert_notifications;
                        DROP TABLE push_subscriptions;

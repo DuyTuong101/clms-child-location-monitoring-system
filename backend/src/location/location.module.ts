@@ -23,7 +23,7 @@ import {
   ARDUINO_WEBHOOK_ROUTE,
   ArduinoWebhookAccess,
 } from './arduino-webhook-access.js';
-import { impliedJumpSpeed } from './gps-jump.js';
+import { gpsJumpSpeed } from './gps-jump.js';
 import {
   type GpsPosition,
   isUsableGpsTime,
@@ -42,8 +42,8 @@ type ChildLocation = {
 );
 type OwnedChild = { parentId: string; childId: string };
 type LocationRow =
-  | { lat: null; lon: null; updated_at: null; suspect: null }
-  | { lat: number; lon: number; updated_at: number; suspect: 0 | 1 };
+  | { lat: null; lon: null; updated_at: null; after_gps_jump: null }
+  | { lat: number; lon: number; updated_at: number; after_gps_jump: 0 | 1 };
 
 @Injectable()
 class ChildLocations {
@@ -96,11 +96,11 @@ class ChildLocations {
       if (anchor && updatedAt <= anchor.updatedAt) {
         return false;
       }
-      const jumpSpeed = anchor && impliedJumpSpeed(anchor, position);
+      const jumpSpeed = anchor && gpsJumpSpeed(anchor, position);
       if (jumpSpeed !== undefined) {
         connection
           .prepare(
-            `UPDATE child_latest_locations SET suspect = 1 WHERE child_profile_id = ?`,
+            `UPDATE child_latest_locations SET after_gps_jump = 1 WHERE child_profile_id = ?`,
           )
           .run(pairing.childId);
         this.geofences.holdForGpsJump(pairing.childId);
@@ -112,10 +112,10 @@ class ChildLocations {
 
       connection
         .prepare(
-          `INSERT INTO child_latest_locations (child_profile_id, lat, lon, updated_at, suspect)
+          `INSERT INTO child_latest_locations (child_profile_id, lat, lon, updated_at, after_gps_jump)
            VALUES (?, ?, ?, ?, 0)
            ON CONFLICT (child_profile_id) DO UPDATE SET
-             lat = excluded.lat, lon = excluded.lon, updated_at = excluded.updated_at, suspect = 0`,
+             lat = excluded.lat, lon = excluded.lon, updated_at = excluded.updated_at, after_gps_jump = 0`,
         )
         .run(pairing.childId, lat, lon, updatedAt);
       this.geofences.evaluateAcceptedPosition(pairing.childId, position);
@@ -130,7 +130,7 @@ class ChildLocations {
     const row = this.database.connection
       .prepare(
         `
-        SELECT position.lat, position.lon, position.updated_at, position.suspect
+        SELECT position.lat, position.lon, position.updated_at, position.after_gps_jump
         FROM child_profiles AS profile
         LEFT JOIN child_latest_locations AS position ON position.child_profile_id = profile.id
         WHERE profile.id = $childId AND profile.parent_id = $parentId
@@ -140,7 +140,12 @@ class ChildLocations {
     if (!row) {
       throw new NotFoundException();
     }
-    const { lat, lon, updated_at: updatedAt, suspect } = row;
+    const {
+      lat,
+      lon,
+      updated_at: updatedAt,
+      after_gps_jump: afterGpsJump,
+    } = row;
     if (updatedAt === null) {
       return {
         childId: owner.childId,
@@ -152,7 +157,7 @@ class ChildLocations {
       childId: owner.childId,
       location: reportedPosition({ lat, lon, updatedAt }),
       locationStatus:
-        suspect === 0 && isUsableGpsTime(updatedAt, Date.now())
+        afterGpsJump === 0 && isUsableGpsTime(updatedAt, Date.now())
           ? 'FRESH'
           : 'LAST_KNOWN',
     };
