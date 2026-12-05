@@ -1,6 +1,6 @@
 # SCRUM-25 sign-in and request rate limits
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 
@@ -37,8 +37,8 @@ Count failed sign-ins per account and per client. After too many failures in the
 - A failure is a well-formed login body whose credentials do not verify. Malformed bodies (`400`) are not counted.
 - Check both keys before verifying the password. If either has reached its threshold, answer `429` without verifying, even for correct credentials. The 5th failure still answers `401`, and the 6th attempt answers `429`.
 - A `429` carries `Retry-After` with the whole seconds until the oldest counted failure for the blocking key leaves the window. When both keys block, use the larger value. The body is the generic `{"statusCode":429,"message":"Too Many Requests"}`, identical for registered and unregistered emails.
-- A successful sign-in clears the account's failures and leaves the client's failures unchanged.
-- Build the counter as its own injectable component with a small interface: check a key set, record a failure, clear an account. SCRUM-32 reuses it for wrong TOTP and recovery codes.
+- Record each attempt as a failure for both keys before verifying, so concurrent attempts cannot all pass the check while a password hash is pending. A successful sign-in then clears the account's failures and removes only its own record from the client's failures.
+- Build the counter as its own injectable component with a small interface: reserve an attempt for a key set, which answers `429` when either key is blocked, then mark the reservation as succeeded. SCRUM-32 reuses it for wrong TOTP and recovery codes.
 
 ### Request rate limits
 
@@ -61,7 +61,7 @@ The backend listens on `127.0.0.1` and does not trust `X-Forwarded-For`. The web
 
 ### Configuration
 
-Each setting is optional. When set, it must be a positive integer written in decimal digits. Otherwise, startup fails with an error naming the variable but not its value.
+Each setting is optional. When set, including to an empty value, it must be a positive integer written in decimal digits without a leading zero. Otherwise, startup fails with an error naming the variable but not its value.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -94,12 +94,12 @@ Existing suites keep their assertions. If one exceeds a default within its froze
 
 | Slice | Observable completion criteria |
 | --- | --- |
-| 1. Account failure limit | Five wrong passwords for one account answer `401`. The 6th attempt answers `429` with `Retry-After` and the generic body, including with the correct password. An unregistered email follows the same sequence with the same responses. Another account still signs in. |
+| 1. Account failure limit | Five wrong passwords for one account answer `401`. The 6th attempt answers `429` with `Retry-After` and the generic body, including with the correct password. Twelve concurrent wrong passwords yield exactly five `401` responses. An unregistered email follows the same sequence with the same responses. Another account still signs in. |
 | 2. Recovery and reset | One second before the oldest failure leaves the window, the account still answers `429`. At the boundary, the correct password signs in. After a success, five more failures are needed before the next `429`. Malformed login bodies answer `400` and do not count. |
 | 3. Client failure limit | With a lowered client limit, failures spread across different emails make the next sign-in for any email answer `429`. Each failure costs a password hash, so the default of twenty would make the test slow. |
 | 4. Parent request limit | With a lowered limit, a signed-in parent's request over the limit answers `429` with `Retry-After`. The other parent's requests still succeed. After the window, the first parent's requests succeed again. A request without a valid session answers `401`. |
 | 5. Anonymous request limit | With a lowered limit, anonymous register and login requests over the limit answer `429`, while a signed-in parent's API requests still succeed. |
-| 6. Webhook limits | With the defaults, one report per second for 120 simulated seconds never answers `429` and every position advances. With a lowered limit, the paired device's request over the limit answers `429`. Requests with a wrong token answer `404` and do not use up the device's limit. |
+| 6. Webhook limits | With the defaults, one report per second for 120 simulated seconds never answers `429` and every position advances. With a lowered limit, a rejected `400` report counts, and the paired device's request over the limit answers `429`. Requests with a wrong token answer `404` and do not use up the device's limit. |
 | 7. Configuration | Each variable set to `0`, a negative number, a decimal, or text makes startup fail with an error naming that variable and not echoing its value. |
 
 After all slices are green, run the backend lint, typecheck, unit tests, HTTP E2E tests, and build. Review against repository standards and this specification, fix findings, and rerun affected checks. Then add `429` to the [parent API handoff](../api/demo-1-parent-api.md#browser-session-and-errors) and the [webhook contract](../integrations/arduino-gps-webhook.md#report-ordering-and-responses), point the [backend README](../../backend/README.md) at the configuration table above, record results in the [acceptance checklist](../acceptance/clms-demo-1.md), and update the login rate limiting open decision and the SEC1 and SEC3 traceability rows in the [Demo 1 spec](clms-demo-1.md#open-decisions-and-verification).

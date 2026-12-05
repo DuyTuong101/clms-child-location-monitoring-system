@@ -68,6 +68,15 @@ describe('Rate limits (e2e)', () => {
     return client().post('/auth/login').send(credentials);
   }
 
+  async function signIn(parent: typeof parentA): Promise<string> {
+    return readSessionCookie(await login(parent).expect(200)).split(';')[0];
+  }
+
+  async function registerParents() {
+    await client().post('/auth/register').send(parentA).expect(201);
+    await client().post('/auth/register').send(parentB).expect(201);
+  }
+
   async function failLogins(email: string, count: number) {
     for (let attempt = 0; attempt < count; attempt += 1) {
       await login({ email, password: wrongPassword }).expect(401);
@@ -91,11 +100,10 @@ describe('Rate limits (e2e)', () => {
     }
   });
 
-  describe('sign-in failures', () => {
+  describe('sign-in failures', { timeout: 20_000 }, () => {
     beforeEach(async () => {
       await startApp();
-      await client().post('/auth/register').send(parentA).expect(201);
-      await client().post('/auth/register').send(parentB).expect(201);
+      await registerParents();
     });
 
     it('refuses an account after five failed sign-ins, even with the correct password', async () => {
@@ -110,6 +118,19 @@ describe('Rate limits (e2e)', () => {
         tooManyRequests,
       );
       readSessionCookie(await login(parentB).expect(200));
+    });
+
+    it('holds the account limit when failed sign-ins arrive concurrently', async () => {
+      const responses = await Promise.all(
+        Array.from({ length: 12 }, () =>
+          login({ ...parentA, password: wrongPassword }),
+        ),
+      );
+
+      const statuses = responses
+        .map(({ status }) => status)
+        .sort((left, right) => left - right);
+      expect(statuses).toEqual([...Array(5).fill(401), ...Array(7).fill(429)]);
     });
 
     it('treats an unregistered email exactly like a registered one', async () => {
@@ -132,11 +153,12 @@ describe('Rate limits (e2e)', () => {
       readSessionCookie(await login(parentA).expect(200));
     });
 
-    it('needs five new failures after a successful sign-in', async () => {
-      await failLogins(parentA.email, 4);
+    it('needs a full set of new failures after a successful sign-in', async () => {
+      await restartWith({ CLMS_RATE_LIMIT_LOGIN_ACCOUNT_FAILURES: '2' });
+      await failLogins(parentA.email, 1);
       await login(parentA).expect(200);
 
-      await failLogins(parentA.email, 5);
+      await failLogins(parentA.email, 2);
       await login(parentA).expect(429, tooManyRequests);
     });
 
@@ -153,6 +175,8 @@ describe('Rate limits (e2e)', () => {
 
     it('refuses every account after the client failure limit', async () => {
       await restartWith({ CLMS_RATE_LIMIT_LOGIN_CLIENT_FAILURES: '3' });
+      await login(parentA).expect(200);
+      await login(parentB).expect(200);
       for (let attempt = 0; attempt < 3; attempt += 1) {
         await failLogins(`guess-${attempt}@example.test`, 1);
       }
@@ -167,15 +191,10 @@ describe('Rate limits (e2e)', () => {
     let cookieA: string;
     let cookieB: string;
 
-    async function signIn(parent: typeof parentA): Promise<string> {
-      return readSessionCookie(await login(parent).expect(200)).split(';')[0];
-    }
-
     beforeEach(async () => {
       vi.stubEnv('CLMS_RATE_LIMIT_PARENT_REQUESTS', '3');
       await startApp();
-      await client().post('/auth/register').send(parentA).expect(201);
-      await client().post('/auth/register').send(parentB).expect(201);
+      await registerParents();
       cookieA = await signIn(parentA);
       cookieB = await signIn(parentB);
     });
@@ -206,11 +225,8 @@ describe('Rate limits (e2e)', () => {
     it('refuses anonymous requests over the limit while signed-in parents continue', async () => {
       vi.stubEnv('CLMS_RATE_LIMIT_ANONYMOUS_REQUESTS', '3');
       await startApp();
-      await client().post('/auth/register').send(parentA).expect(201);
-      const cookieA = readSessionCookie(await login(parentA).expect(200)).split(
-        ';',
-      )[0];
-      await client().post('/auth/register').send(parentB).expect(201);
+      await registerParents();
+      const cookieA = await signIn(parentA);
 
       await login(parentB)
         .expect(429, tooManyRequests)
@@ -254,15 +270,12 @@ describe('Rate limits (e2e)', () => {
       vi.stubEnv('CLMS_ARDUINO_WEBHOOK_TOKEN', token);
       vi.stubEnv('CLMS_ARDUINO_WEBHOOK_DEVICE_ID', fixture.device_id);
       await startApp();
-      await client().post('/auth/register').send(parentA).expect(201);
-      await client().post('/auth/register').send(parentB).expect(201);
+      await registerParents();
       [childA] = seedDemoChildren(app!.get(SqliteDatabase), [
         parentA.email,
         parentB.email,
       ]);
-      cookieA = readSessionCookie(await login(parentA).expect(200)).split(
-        ';',
-      )[0];
+      cookieA = await signIn(parentA);
       const code = issuePairingCode(app!.get(SqliteDatabase), {
         profileId: childA,
         deviceId: fixture.device_id,
@@ -293,14 +306,14 @@ describe('Rate limits (e2e)', () => {
       }
     });
 
-    it('refuses a device over its limit and ignores requests with a wrong token', async () => {
+    it('counts rejected reports, refuses a device over its limit, and ignores wrong tokens', async () => {
       vi.stubEnv('CLMS_RATE_LIMIT_WEBHOOK_DEVICE_REQUESTS', '2');
       await startPaired();
 
       for (let attempt = 0; attempt < 5; attempt += 1) {
         await sendReport(reportAt(start, 10), wrongToken).expect(404);
       }
-      await sendReport(reportAt(start, 10)).expect(204);
+      await sendReport({ ...reportAt(start, 10), values: [] }).expect(400);
       vi.setSystemTime(start + 1_000);
       await sendReport(reportAt(start + 1_000, 11)).expect(204);
       vi.setSystemTime(start + 2_000);

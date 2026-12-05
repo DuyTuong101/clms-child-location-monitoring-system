@@ -5,47 +5,43 @@ import {
   type ThrottlerLimitDetail,
   ThrottlerModule,
 } from '@nestjs/throttler';
-import type { Request, Response } from 'express';
-import { arduinoWebhookPath } from '../location/arduino-webhook-access.js';
+import type { Request } from 'express';
+import { z } from 'zod';
+import { isArduinoWebhookPath } from '../location/arduino-webhook-access.js';
 import {
   RateLimitSettings,
   RateLimitSettingsModule,
 } from './rate-limit-settings.js';
+import { TooManyRequestsException } from './too-many-requests.exception.js';
 
-type ParentRequest = Request & { user?: { id: string } | null };
+type ClientRequest = Request & { user?: { id: string } | null };
 
-function signedInParent(request: ParentRequest): string | undefined {
-  return request.user?.id;
+const reportedDevice = z.object({ device_id: z.string() });
+
+function clientRequest(context: ExecutionContext): ClientRequest {
+  return context.switchToHttp().getRequest<ClientRequest>();
 }
 
-function parentRequest(context: ExecutionContext): ParentRequest {
-  return context.switchToHttp().getRequest<ParentRequest>();
+function signedInParent(request: ClientRequest): string {
+  return request.user?.id ?? '';
 }
 
 function isWebhook(context: ExecutionContext): boolean {
-  return parentRequest(context).path.startsWith(`${arduinoWebhookPath}/`);
+  return isArduinoWebhookPath(clientRequest(context).path);
 }
 
 function reportingDevice(request: Request): string {
-  const body: unknown = request.body;
-  const deviceId =
-    typeof body === 'object' && body !== null && 'device_id' in body
-      ? body.device_id
-      : undefined;
-  return typeof deviceId === 'string' ? `device:${deviceId}` : 'unidentified';
+  const report = reportedDevice.safeParse(request.body);
+  return report.success ? `device:${report.data.device_id}` : 'unidentified';
 }
 
 @Injectable()
 class RetryAfterThrottlerGuard extends ThrottlerGuard {
-  protected override async throwThrottlingException(
-    context: ExecutionContext,
-    detail: ThrottlerLimitDetail,
+  protected override throwThrottlingException(
+    _context: ExecutionContext,
+    { timeToBlockExpire }: ThrottlerLimitDetail,
   ): Promise<void> {
-    context
-      .switchToHttp()
-      .getResponse<Response>()
-      .setHeader('Retry-After', detail.timeToBlockExpire);
-    await super.throwThrottlingException(context, detail);
+    throw new TooManyRequestsException(timeToBlockExpire);
   }
 }
 
@@ -60,7 +56,6 @@ class RetryAfterThrottlerGuard extends ThrottlerGuard {
         webhookDeviceRequests,
       }: RateLimitSettings) => ({
         setHeaders: false,
-        errorMessage: 'Too Many Requests',
         generateKey: (_context, tracker, name) => `${name}:${tracker}`,
         throttlers: [
           {
@@ -68,8 +63,8 @@ class RetryAfterThrottlerGuard extends ThrottlerGuard {
             limit: parentRequests.limit,
             ttl: parentRequests.windowMs,
             blockDuration: 0,
-            skipIf: (context) => !signedInParent(parentRequest(context)),
-            getTracker: (request) => signedInParent(request as ParentRequest)!,
+            skipIf: (context) => !signedInParent(clientRequest(context)),
+            getTracker: (request) => signedInParent(request as ClientRequest),
           },
           {
             name: 'anonymous',
@@ -78,7 +73,7 @@ class RetryAfterThrottlerGuard extends ThrottlerGuard {
             blockDuration: 0,
             skipIf: (context) =>
               isWebhook(context) ||
-              Boolean(signedInParent(parentRequest(context))),
+              Boolean(signedInParent(clientRequest(context))),
           },
           {
             name: 'webhook',

@@ -1,36 +1,57 @@
 import { Injectable } from '@nestjs/common';
-import { RateLimitSettings } from '../rate-limits/rate-limit-settings.js';
+import {
+  type Limit,
+  RateLimitSettings,
+} from '../rate-limits/rate-limit-settings.js';
+import { TooManyRequestsException } from '../rate-limits/too-many-requests.exception.js';
 
 export interface SignInAttemptKeys {
   account: string;
   client: string;
 }
 
+export interface ReservedSignIn {
+  succeeded(): void;
+}
+
 export abstract class SignInFailureStore {
-  abstract add(key: string, at: number, since: number): void;
-  abstract list(key: string, since: number): number[];
-  abstract clear(key: string): void;
+  abstract record(key: string, at: number): void;
+  abstract recordedAfter(key: string, after: number): number[];
+  abstract discard(key: string, at?: number): void;
+  abstract discardUpTo(time: number): void;
 }
 
 @Injectable()
 export class InMemorySignInFailureStore extends SignInFailureStore {
   private readonly failures = new Map<string, number[]>();
 
-  add(key: string, at: number, since: number): void {
-    for (const [stored, times] of this.failures) {
-      if (times[times.length - 1] <= since) {
-        this.failures.delete(stored);
+  record(key: string, at: number): void {
+    this.failures.set(key, [...(this.failures.get(key) ?? []), at]);
+  }
+
+  recordedAfter(key: string, after: number): number[] {
+    return (this.failures.get(key) ?? []).filter((at) => at > after);
+  }
+
+  discard(key: string, at?: number): void {
+    const times = this.failures.get(key) ?? [];
+    const index = at === undefined ? 0 : times.indexOf(at);
+    if (at === undefined || times.length <= 1) {
+      this.failures.delete(key);
+    } else if (index >= 0) {
+      this.failures.set(key, times.toSpliced(index, 1));
+    }
+  }
+
+  discardUpTo(time: number): void {
+    for (const [key, times] of this.failures) {
+      const live = times.filter((at) => at > time);
+      if (live.length === 0) {
+        this.failures.delete(key);
+      } else {
+        this.failures.set(key, live);
       }
     }
-    this.failures.set(key, [...this.list(key, since), at]);
-  }
-
-  list(key: string, since: number): number[] {
-    return (this.failures.get(key) ?? []).filter((at) => at > since);
-  }
-
-  clear(key: string): void {
-    this.failures.delete(key);
   }
 }
 
@@ -41,35 +62,35 @@ export class SignInAttempts {
     private readonly settings: RateLimitSettings,
   ) {}
 
-  retryAfterSeconds({ account, client }: SignInAttemptKeys): number {
-    const now = Date.now();
-    return Math.max(
-      this.wait(accountKey(account), this.settings.loginAccountFailures, now),
-      this.wait(clientKey(client), this.settings.loginClientFailures, now),
-    );
-  }
-
-  recordFailure({ account, client }: SignInAttemptKeys): void {
+  reserve({ account, client }: SignInAttemptKeys): ReservedSignIn {
     const now = Date.now();
     const { loginAccountFailures, loginClientFailures } = this.settings;
-    this.store.add(
-      accountKey(account),
-      now,
-      now - loginAccountFailures.windowMs,
+    this.store.discardUpTo(
+      now -
+        Math.max(loginAccountFailures.windowMs, loginClientFailures.windowMs),
     );
-    this.store.add(clientKey(client), now, now - loginClientFailures.windowMs);
+    const accountKey = `account:${account}`;
+    const clientKey = `client:${client}`;
+    const retryAfter = Math.max(
+      this.wait(accountKey, loginAccountFailures, now),
+      this.wait(clientKey, loginClientFailures, now),
+    );
+    if (retryAfter > 0) {
+      throw new TooManyRequestsException(retryAfter);
+    }
+
+    this.store.record(accountKey, now);
+    this.store.record(clientKey, now);
+    return {
+      succeeded: () => {
+        this.store.discard(accountKey);
+        this.store.discard(clientKey, now);
+      },
+    };
   }
 
-  clearAccount(account: string): void {
-    this.store.clear(accountKey(account));
-  }
-
-  private wait(
-    key: string,
-    { limit, windowMs }: { limit: number; windowMs: number },
-    now: number,
-  ): number {
-    const failures = this.store.list(key, now - windowMs);
+  private wait(key: string, { limit, windowMs }: Limit, now: number): number {
+    const failures = this.store.recordedAfter(key, now - windowMs);
     if (failures.length < limit) {
       return 0;
     }
@@ -77,12 +98,4 @@ export class SignInAttempts {
       (failures[failures.length - limit] + windowMs - now) / 1_000,
     );
   }
-}
-
-function accountKey(account: string): string {
-  return `account:${account}`;
-}
-
-function clientKey(client: string): string {
-  return `client:${client}`;
 }

@@ -178,15 +178,15 @@ See the [SCRUM-26 spec](../specs/scrum-26-audit-records.md) for scope and decisi
 
 ## SCRUM-25 sign-in and request rate limits
 
-The local backend on Node.js 22.23.2 passed lint, typecheck, 1 unit test, 99 HTTP E2E tests, and build. Each new HTTP case failed before its implementation. A compiled-API smoke test used port 3102 and an isolated SQLite file.
+The local backend on Node.js 22.23.2 passed lint, typecheck, 1 unit test, 100 HTTP E2E tests, and build. Each new HTTP case failed before its implementation. Review found that concurrent wrong passwords all received `401`; the concurrency case failed until attempts were reserved before password verification. A compiled-API smoke test used port 3102 and an isolated SQLite file.
 
 | Status | Check | Observed result |
 | --- | --- | --- |
-| Pass | Account failure limit | Five wrong passwords returned `401`. The sixth attempt returned `429` with `Retry-After: 900` and the generic body, also with the correct password and without a session cookie. An unregistered email behaved identically. Another account still signed in. |
-| Pass | Recovery and reset | One second before the oldest failure left the window, sign-in returned `429` with `Retry-After: 1`. At the boundary, the correct password signed in. A success cleared the account count. Malformed bodies returned `400` and were not counted. |
+| Pass | Account failure limit | Five wrong passwords returned `401`. The sixth attempt returned `429` with `Retry-After: 900` and the generic body, also with the correct password and without a session cookie. An unregistered email behaved identically. Another account still signed in. Twelve concurrent wrong passwords produced exactly five `401` and seven `429` responses. |
+| Pass | Recovery and reset | One second before the oldest failure left the window, sign-in returned `429` with `Retry-After: 1`. At the boundary, the correct password signed in. A success cleared the account count and did not count against the client. Malformed bodies returned `400` and were not counted. |
 | Pass | Client failure limit | With the client limit lowered to three, failures across three emails blocked sign-in for every account. |
 | Pass | Parent and anonymous request limits | With lowered limits, a parent over the limit across routes received `429` with `Retry-After: 60` and `Cache-Control: no-store`, while the other parent continued. Requests without a session kept `401`. Anonymous register and login over the limit received `429`, while a signed-in parent continued. Both recovered after the window. |
-| Pass | GPS webhook | With the defaults, 120 reports at one per second each returned `204` and advanced the position. With the device limit lowered to two, the third report returned `429` with `Retry-After: 58`. Five wrong-token requests returned `404` and used none of the limit. |
+| Pass | GPS webhook | With the defaults, 120 reports at one per second each returned `204` and advanced the position. With the device limit lowered to two, a rejected `400` report counted, and the third request returned `429` with `Retry-After: 58`. Five wrong-token requests returned `404` and used none of the limit. |
 | Pass | Configuration | Each of the eight variables set to `0`, `-3`, `2.5`, `abc`, or empty stopped startup with "`<variable>` must be a positive integer." and no value. The compiled API exited with code 1 for a malformed value. |
 | Pass | Compiled API smoke test | With the defaults, five wrong passwords returned `401` and the sixth attempt `429` with `Retry-After: 899`. The 61st anonymous request in a minute returned `429`. |
 | Pending | Integrated verification | Run Backend CI on the merged revision. Rehearse sign-in and monitoring on the website with the defaults during the SCRUM-16 live rehearsal. |

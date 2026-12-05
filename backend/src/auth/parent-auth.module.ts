@@ -2,12 +2,9 @@ import {
   Body,
   Controller,
   HttpCode,
-  HttpException,
-  HttpStatus,
   Ip,
   Module,
   Post,
-  Res,
   UnauthorizedException,
 } from '@nestjs/common';
 import {
@@ -15,7 +12,6 @@ import {
   Public,
   SignInService,
 } from '@nestjs/authentication';
-import type { Response } from 'express';
 import { PARENT_AUTH_ROUTE } from '../configure-http.js';
 import { DatabaseModule } from '../database/sqlite-database.js';
 import { RateLimitSettingsModule } from '../rate-limits/rate-limit-settings.js';
@@ -58,28 +54,10 @@ class ParentAuthController {
   async login(
     @Body({ schema: loginBody }) input: ParentCredentialsInput,
     @Ip() client: string,
-    @Res({ passthrough: true }) response: Response,
   ): Promise<ParentAccount> {
-    const keys = { account: input.email, client };
-    const retryAfter = this.attempts.retryAfterSeconds(keys);
-    if (retryAfter > 0) {
-      response.setHeader('Retry-After', retryAfter);
-      throw new HttpException(
-        'Too Many Requests',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
-
-    let parent: ParentAccount;
-    try {
-      parent = await this.credentials.verify(input);
-    } catch (failure) {
-      if (failure instanceof UnauthorizedException) {
-        this.attempts.recordFailure(keys);
-      }
-      throw failure;
-    }
-    this.attempts.clearAccount(input.email);
+    const attempt = this.attempts.reserve({ account: input.email, client });
+    const parent = await this.credentials.verify(input);
+    attempt.succeeded();
     await this.signIn.signIn(parent.id, { method: 'password' });
     return parent;
   }

@@ -10,11 +10,13 @@ import {
   StandardSchemaValidationPipe,
 } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
-import type { Request, RequestHandler } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 import {
   ArduinoWebhookAccess,
   arduinoWebhookPath,
+  isArduinoWebhookPath,
 } from './location/arduino-webhook-access.js';
+import { TooManyRequestsException } from './rate-limits/too-many-requests.exception.js';
 
 export const PARENT_AUTH_ROUTE = 'auth';
 export const CHILDREN_ROUTE = 'children';
@@ -27,12 +29,17 @@ class ApiExceptionFilter extends BaseExceptionFilter {
   private readonly logger = new Logger(ApiExceptionFilter.name);
 
   override catch(exception: unknown, host: ArgumentsHost): void {
-    const path = host.switchToHttp().getRequest<Request>().path.toLowerCase();
+    const http = host.switchToHttp();
+    if (exception instanceof TooManyRequestsException) {
+      http
+        .getResponse<Response>()
+        .setHeader('Retry-After', exception.retryAfterSeconds);
+    }
+    const path = http.getRequest<Request>().path.toLowerCase();
     const isParentApi = parentApiPaths.some(
       (root) => path === root || path.startsWith(`${root}/`),
     );
-    const isWebhook =
-      path === arduinoWebhookPath || path.startsWith(`${arduinoWebhookPath}/`);
+    const isWebhook = isArduinoWebhookPath(path);
     const isMalformedRequest =
       exception instanceof BadRequestException &&
       (exception.cause instanceof SyntaxError ||
