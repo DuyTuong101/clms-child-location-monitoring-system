@@ -10,6 +10,9 @@ import { AppModule } from '../src/app.module.js';
 import { issuePairingCode } from '../src/children/pairing-codes.js';
 import { seedDemoChildren } from '../src/children/seed-demo-children.js';
 import { configureHttp } from '../src/configure-http.js';
+import type { GeofenceChecker } from '../src/geofences/geofence-checker.js';
+import { PrimaryGeofenceChecker } from '../src/geofences/primary-geofence-checker.js';
+import { SecondaryGeofenceChecker } from '../src/geofences/secondary-geofence-checker.js';
 import { SqliteDatabase } from '../src/database/sqlite-database.js';
 import { readSessionCookie } from './parent-session-cookie.js';
 
@@ -1218,4 +1221,42 @@ describe('Geofence monitoring (e2e)', () => {
       expectAlert(recovered.body, 1_000, outside, shape);
     },
   );
+  describe.each([
+    ['primary', PrimaryGeofenceChecker],
+    ['secondary', SecondaryGeofenceChecker],
+  ] as const)('when the %s geofence checker fails', (_name, Checker) => {
+    function faultChecker(
+      fault: (real: GeofenceChecker['contains']) => GeofenceChecker['contains'],
+    ) {
+      const checker = app.get(Checker);
+      const real = checker.contains.bind(checker);
+      return vi.spyOn(checker, 'contains').mockImplementation(fault(real));
+    }
+
+    function disagree() {
+      return faultChecker(
+        (real) => (geofence, position) => !real(geofence, position),
+      );
+    }
+
+    it('reports UNKNOWN without an alert on activation, GPS, and geometry changes', async () => {
+      const laterOutside = { lat: 0, lon: 0.03 };
+      await pair();
+      await saveGeofence(circle).expect(200);
+      await sendPosition('outside-before-enable', 0).expect(204);
+      const fault = disagree();
+
+      await setMonitoring(true).expect(200, monitored('UNKNOWN'));
+      await sendPosition('inside-while-disagreeing', 1_000, inside).expect(204);
+      await readGeofence().expect(200, monitored('UNKNOWN'));
+      await saveGeofence(polygon).expect(200, monitored('UNKNOWN', polygon));
+      await sendPosition('outside-while-disagreeing', 2_000).expect(204);
+      await readGeofence().expect(200, monitored('UNKNOWN', polygon));
+
+      fault.mockRestore();
+      await sendPosition('agreed-outside', 3_000, laterOutside).expect(204);
+      const agreed = await readGeofence().expect(200);
+      expectAlert(agreed.body, 3_000, laterOutside, polygon);
+    });
+  });
 });

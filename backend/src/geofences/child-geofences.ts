@@ -10,16 +10,14 @@ import {
   isUsableGpsTime,
   reportedPosition,
 } from '../location/gps-position.js';
-import {
-  type Circle,
-  contains as containsCircle,
-  sameCircle,
-} from './circle.js';
-import { containsPolygon, type Polygon, samePolygon } from './polygon.js';
+import { sameCircle } from './circle.js';
+import type { Geofence } from './geofence-checker.js';
+import { samePolygon } from './polygon.js';
+import { PrimaryGeofenceChecker } from './primary-geofence-checker.js';
+import { SecondaryGeofenceChecker } from './secondary-geofence-checker.js';
 
 type OwnedChild = { parentId: string; childId: string };
 type GeofenceResult = 'INSIDE' | 'OUTSIDE' | 'UNKNOWN';
-type Geofence = Circle | Polygon;
 type GeofenceRow =
   | {
       type: 'CIRCLE';
@@ -121,7 +119,11 @@ function sameGeometry(left: Geofence, right: Geofence): boolean {
 
 @Injectable()
 export class ChildGeofences {
-  constructor(private readonly database: SqliteDatabase) {}
+  constructor(
+    private readonly database: SqliteDatabase,
+    private readonly primaryChecker: PrimaryGeofenceChecker,
+    private readonly secondaryChecker: SecondaryGeofenceChecker,
+  ) {}
 
   get(owner: OwnedChild) {
     const row = this.database.connection
@@ -260,11 +262,12 @@ export class ChildGeofences {
       this.setResult(childId, 'UNKNOWN');
       return;
     }
-    const inside =
-      geofence.type === 'CIRCLE'
-        ? containsCircle(geofence, position)
-        : containsPolygon(geofence, position);
-    if (inside) {
+    const result = this.crossCheck(geofence, position);
+    if (result === 'UNKNOWN') {
+      this.setResult(childId, 'UNKNOWN');
+      return;
+    }
+    if (result === 'INSIDE') {
       this.setResult(childId, 'INSIDE');
       this.closeAlert(childId);
       return;
@@ -283,6 +286,18 @@ export class ChildGeofences {
         position.lon,
         position.updatedAt,
       );
+  }
+
+  private crossCheck(
+    geofence: Geofence,
+    position: GpsPosition,
+  ): GeofenceResult {
+    const primary = this.primaryChecker.contains(geofence, position);
+    const secondary = this.secondaryChecker.contains(geofence, position);
+    if (primary !== secondary) {
+      return 'UNKNOWN';
+    }
+    return primary ? 'INSIDE' : 'OUTSIDE';
   }
 
   private setResult(childId: string, result: GeofenceResult | null): void {
