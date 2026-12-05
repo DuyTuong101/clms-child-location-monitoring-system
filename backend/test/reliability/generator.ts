@@ -267,7 +267,8 @@ function polygonPosition(
   }
   const edge = Math.floor(random() * 4);
   if (category === 'BOUNDARY') {
-    const step = Math.floor(random() * 4) === 0 ? 0 : 1 + Math.floor(random() * 9);
+    const step =
+      Math.floor(random() * 4) === 0 ? 0 : 1 + Math.floor(random() * 9);
     return decimalEdgePoint(shape, edge, step);
   }
   const from = corners[edge];
@@ -277,8 +278,14 @@ function polygonPosition(
   const gap = logBetween(random, 0.0011, 0.0099 * spanMeters);
   const side = random() < 0.5 ? 1 : -1;
   return fromLocal(middle, {
-    x: from.x + along * (to.x - from.x) - (side * gap * (to.y - from.y)) / length,
-    y: from.y + along * (to.y - from.y) + (side * gap * (to.x - from.x)) / length,
+    x:
+      from.x +
+      along * (to.x - from.x) -
+      (side * gap * (to.y - from.y)) / length,
+    y:
+      from.y +
+      along * (to.y - from.y) +
+      (side * gap * (to.x - from.x)) / length,
   });
 }
 
@@ -311,7 +318,9 @@ function decimalEdgePoint(
 
 function decimalNumber(units: bigint, places: number): number {
   const negative = units < 0n;
-  const digits = (negative ? -units : units).toString().padStart(places + 1, '0');
+  const digits = (negative ? -units : units)
+    .toString()
+    .padStart(places + 1, '0');
   const text = `${negative ? '-' : ''}${digits.slice(0, -places)}.${digits.slice(-places)}`;
   const value = Number(text);
   return value === 0 ? 0 : value;

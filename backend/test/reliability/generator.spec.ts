@@ -5,7 +5,10 @@ import {
   isSimpleFourPoint,
 } from './oracle.js';
 
-function tally(cases: ReliabilityCase[], key: (item: ReliabilityCase) => string) {
+function tally(
+  cases: ReliabilityCase[],
+  key: (item: ReliabilityCase) => string,
+) {
   const counts: Record<string, number> = {};
   for (const item of cases) {
     counts[key(item)] = (counts[key(item)] ?? 0) + 1;

@@ -180,7 +180,11 @@ function interiorDiagonal(
 }
 
 function triangleContains(a: Vertex, b: Vertex, c: Vertex, p: Vertex) {
-  const signs = [orientation(a, b, p), orientation(b, c, p), orientation(c, a, p)]
+  const signs = [
+    orientation(a, b, p),
+    orientation(b, c, p),
+    orientation(c, a, p),
+  ]
     .map(sign)
     .filter((value) => value !== 0);
   return signs.every((value) => value === signs[0]);

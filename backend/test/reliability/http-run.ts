@@ -40,8 +40,14 @@ const fixture = JSON.parse(
   values: Array<{ name: string; value?: unknown; updated_at?: string }>;
 };
 const parents = [
-  { email: 'reliability-a@example.test', password: 'A-fictitious-demo-password' },
-  { email: 'reliability-b@example.test', password: 'A-fictitious-demo-password' },
+  {
+    email: 'reliability-a@example.test',
+    password: 'A-fictitious-demo-password',
+  },
+  {
+    email: 'reliability-b@example.test',
+    password: 'A-fictitious-demo-password',
+  },
 ];
 
 export async function startReliabilityApp(): Promise<ReliabilityApp> {
@@ -100,10 +106,12 @@ export async function stopReliabilityApp(context: ReliabilityApp | undefined) {
 export async function runCases(
   context: ReliabilityApp,
   cases: ReliabilityCase[],
+  onProgress: (finished: number) => void = () => {},
 ): Promise<CaseOutcome[]> {
   const outcomes: CaseOutcome[] = [];
   for (const [offset, item] of cases.entries()) {
     outcomes.push(await runCase(context, item, offset + 1));
+    onProgress(outcomes.length);
   }
   return outcomes;
 }

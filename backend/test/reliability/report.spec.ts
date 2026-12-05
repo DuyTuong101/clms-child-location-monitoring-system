@@ -98,8 +98,12 @@ describe('reliability report', () => {
     expect(text).toContain('Seed: 4242');
     expect(text).toContain('CIRCLE INSIDE: 2');
     expect(text).toContain('CIRCLE OUTSIDE: 2');
-    expect(text).toContain('REL-1 classification: 3/4 = 75.000% (target 99.9%) FAIL');
-    expect(text).toContain('REL-2 alert creation: 1/2 = 50.000% (target 99.9%) FAIL');
+    expect(text).toContain(
+      'REL-1 classification: 3/4 = 75.000% (target 99.9%) FAIL',
+    );
+    expect(text).toContain(
+      'REL-2 alert creation: 1/2 = 50.000% (target 99.9%) FAIL',
+    );
     expect(text).toContain(
       '#2 CIRCLE OUTSIDE expected OUTSIDE, observed UNKNOWN, alert none',
     );
