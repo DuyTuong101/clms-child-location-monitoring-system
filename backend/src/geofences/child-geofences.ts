@@ -52,9 +52,9 @@ type WarningRow =
   | {
       warningId: string;
       warningOpenedAt: number;
-      warningLastFixAt: number | null;
+      warningLastPositionAt: number | null;
     }
-  | { warningId: null; warningOpenedAt: null; warningLastFixAt: null };
+  | { warningId: null; warningOpenedAt: null; warningLastPositionAt: null };
 
 const checkerBudgetMs = 100;
 
@@ -182,7 +182,7 @@ export class ChildGeofences {
         `SELECT geofence.*, position.updated_at AS positionUpdatedAt,
                 alert.id AS alertId, alert.lat AS alertLat, alert.lon AS alertLon,
                 alert.updated_at AS alertUpdatedAt, warning.id AS warningId,
-                warning.opened_at AS warningOpenedAt, warning.last_fix_at AS warningLastFixAt
+                warning.opened_at AS warningOpenedAt, warning.last_position_at AS warningLastPositionAt
          FROM child_profiles AS profile
          LEFT JOIN child_geofences AS geofence ON geofence.child_profile_id = profile.id
          LEFT JOIN child_latest_locations AS position ON position.child_profile_id = profile.id
@@ -224,9 +224,9 @@ export class ChildGeofences {
             id: row.warningId,
             startedAt: new Date(row.warningOpenedAt).toISOString(),
             lastUpdatedAt:
-              row.warningLastFixAt === null
+              row.warningLastPositionAt === null
                 ? null
-                : new Date(row.warningLastFixAt).toISOString(),
+                : new Date(row.warningLastPositionAt).toISOString(),
           }
         : null;
     return {

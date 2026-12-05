@@ -7,7 +7,7 @@ type PendingDelivery = {
   warningId: string;
   childId: string;
   childName: string;
-  lastFixAt: number | null;
+  lastPositionAt: number | null;
   endpoint: string;
   p256dh: string;
   auth: string;
@@ -56,7 +56,7 @@ export class WarningNotifications {
       return this.database.connection
         .prepare(
           `SELECT delivery.warning_id AS warningId, warning.child_profile_id AS childId,
-                  profile.display_name AS childName, warning.last_fix_at AS lastFixAt,
+                  profile.display_name AS childName, warning.last_position_at AS lastPositionAt,
                   delivery.endpoint, subscription.p256dh, subscription.auth
            FROM notification_deliveries AS delivery
            JOIN monitoring_warnings AS warning ON warning.id = delivery.warning_id
@@ -82,9 +82,9 @@ export class WarningNotifications {
         childId: delivery.childId,
         childName: delivery.childName,
         lastUpdatedAt:
-          delivery.lastFixAt === null
+          delivery.lastPositionAt === null
             ? null
-            : new Date(delivery.lastFixAt).toISOString(),
+            : new Date(delivery.lastPositionAt).toISOString(),
       }),
     });
     const sent = isSentStatus(status);

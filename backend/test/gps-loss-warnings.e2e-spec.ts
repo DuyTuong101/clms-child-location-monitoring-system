@@ -44,6 +44,7 @@ const circle = {
 };
 const inside = { lat: 0, lon: 0 };
 const sweepsMs = 600;
+const warnDeadlineMs = 1_000;
 const vapid = generateVAPIDKeys();
 const p256dh = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 7)]).toString(
   'base64url',
@@ -57,7 +58,7 @@ function fcmEndpoint(name: string) {
 type WarningRow = {
   id: string;
   childId: string;
-  lastFixAt: number | null;
+  lastPositionAt: number | null;
   openedAt: number;
   resolvedAt: number | null;
 };
@@ -225,7 +226,7 @@ describe('GPS loss warnings (e2e)', () => {
   function warnings() {
     return database()
       .connection.prepare(
-        `SELECT id, child_profile_id AS childId, last_fix_at AS lastFixAt,
+        `SELECT id, child_profile_id AS childId, last_position_at AS lastPositionAt,
                 opened_at AS openedAt, resolved_at AS resolvedAt
          FROM monitoring_warnings ORDER BY opened_at, rowid`,
       )
@@ -234,7 +235,8 @@ describe('GPS loss warnings (e2e)', () => {
 
   async function expectWarnings(count: number) {
     await vi.waitFor(() => expect(warnings()).toHaveLength(count), {
-      timeout: 2_000,
+      timeout: warnDeadlineMs,
+      interval: 25,
     });
     return warnings();
   }
@@ -279,7 +281,7 @@ describe('GPS loss warnings (e2e)', () => {
       expect(warning).toEqual({
         id: expect.any(String),
         childId: childA,
-        lastFixAt: start,
+        lastPositionAt: start,
         openedAt: expect.any(Number),
         resolvedAt: null,
       });
@@ -302,7 +304,7 @@ describe('GPS loss warnings (e2e)', () => {
 
       await setMonitoring(true).expect(200);
       const [warning] = await expectWarnings(1);
-      expect(warning).toMatchObject({ childId: childA, lastFixAt: null });
+      expect(warning).toMatchObject({ childId: childA, lastPositionAt: null });
       expect(warning.openedAt).toBeLessThanOrEqual(start + 1_000);
     });
 
@@ -320,7 +322,7 @@ describe('GPS loss warnings (e2e)', () => {
       vi.setSystemTime(start + 60_000);
       await setMonitoring(true).expect(200);
       const [warning] = await expectWarnings(1);
-      expect(warning).toMatchObject({ childId: childA, lastFixAt: start });
+      expect(warning).toMatchObject({ childId: childA, lastPositionAt: start });
       expect(warning.openedAt).toBeLessThanOrEqual(start + 61_000);
     });
 
@@ -331,7 +333,7 @@ describe('GPS loss warnings (e2e)', () => {
 
       await startWatchdog();
       const [warning] = await expectWarnings(1);
-      expect(warning).toMatchObject({ childId: childA, lastFixAt: start });
+      expect(warning).toMatchObject({ childId: childA, lastPositionAt: start });
     });
   });
 
@@ -358,7 +360,7 @@ describe('GPS loss warnings (e2e)', () => {
       const [, second] = await expectWarnings(2);
       expect(second).toMatchObject({
         childId: childA,
-        lastFixAt: start + 8_800,
+        lastPositionAt: start + 8_800,
         resolvedAt: null,
       });
       expect(second.id).not.toBe(first.id);
@@ -381,7 +383,7 @@ describe('GPS loss warnings (e2e)', () => {
 
       await setMonitoring(true).expect(200);
       const [, next] = await expectWarnings(2);
-      expect(next).toMatchObject({ lastFixAt: start, resolvedAt: null });
+      expect(next).toMatchObject({ lastPositionAt: start, resolvedAt: null });
     });
   });
 
@@ -411,6 +413,12 @@ describe('GPS loss warnings (e2e)', () => {
         activeAlert: null,
         monitoringWarning: expected,
       });
+      const { body: saved } = await client()
+        .put(`/children/${childA}/geofence`)
+        .set('Cookie', cookieA)
+        .send({ ...circle, radiusMeters: 500 })
+        .expect(200);
+      expect(saved.monitoringWarning).toEqual(expected);
       await client()
         .get(`/children/${childA}/geofence`)
         .set('Cookie', cookieB)

@@ -170,7 +170,7 @@ const migrations = [
   `CREATE TABLE monitoring_warnings (
     id TEXT PRIMARY KEY NOT NULL,
     child_profile_id TEXT NOT NULL REFERENCES child_profiles (id) ON DELETE CASCADE,
-    last_fix_at INTEGER,
+    last_position_at INTEGER,
     opened_at INTEGER NOT NULL,
     resolved_at INTEGER
   ) STRICT;
