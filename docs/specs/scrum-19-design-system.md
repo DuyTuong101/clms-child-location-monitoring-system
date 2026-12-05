@@ -1,6 +1,6 @@
 # SCRUM-19 parent website design system
 
-**Status** `approved`
+**Status** `implemented`
 
 ## Problem Statement
 
@@ -123,4 +123,4 @@ After all slices are green, run the frontend lint, unit tests, build, and every 
 
 ## Further Notes
 
-Deliver in order: this spec, a CLMS-FE pull request, then a CLMS pull request that pins the merged frontend revision. The [SCRUM-19 issue](https://clms-ase.atlassian.net/browse/SCRUM-19) tracks acceptance. Later UI tickets follow the committed design system.
+Deliver in order: this spec, a CLMS-FE pull request, then a CLMS pull request that pins the merged frontend revision. Frontend work landed in [CLMS-FE PR #16](https://github.com/giabao182/CLMS-FE/pull/16), merged at `25aabfd`, and CLMS pins that revision. The [SCRUM-19 issue](https://clms-ase.atlassian.net/browse/SCRUM-19) tracks acceptance. Later UI tickets follow the committed design system.
