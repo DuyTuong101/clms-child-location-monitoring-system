@@ -3,9 +3,12 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   Get,
   HttpCode,
+  Ip,
   Post,
+  UnauthorizedException,
 } from '@nestjs/common';
 import {
   CurrentSession,
@@ -20,7 +23,10 @@ import { PARENT_AUTH_ROUTE } from '../configure-http.js';
 import {
   authenticatorCode,
   ParentCredentials,
+  turnOffBody,
+  type TurnOffInput,
 } from './parent-credentials.js';
+import { SignInAttempts } from './sign-in-attempts.js';
 
 const confirmationBody = z.strictObject({ code: authenticatorCode });
 
@@ -35,6 +41,7 @@ export class TwoStepVerificationController {
     private readonly signIn: SignInService,
     private readonly sessions: SessionService,
     private readonly credentials: ParentCredentials,
+    private readonly attempts: SignInAttempts,
   ) {}
 
   @Get()
@@ -77,6 +84,41 @@ export class TwoStepVerificationController {
       await this.sessions.revoke(id, { userId: parentId });
     }
     return { recoveryCodes };
+  }
+
+  @Delete()
+  @HttpCode(204)
+  async turnOff(
+    @CurrentUser('id') parentId: string,
+    @Body({ schema: turnOffBody }) input: TurnOffInput,
+    @Ip() client: string,
+  ): Promise<void> {
+    if (!(await this.mfa.isEnrolled(parentId))) {
+      throw new ConflictException();
+    }
+    const { email } = this.credentials.account(parentId);
+    const attempt = this.attempts.reserve({ account: email, client });
+    const passwordMatches = await this.credentials
+      .verify({ email, password: input.password })
+      .then(
+        () => true,
+        (error: unknown) => {
+          if (error instanceof UnauthorizedException) {
+            return false;
+          }
+          throw error;
+        },
+      );
+    const codeMatches =
+      passwordMatches &&
+      ('code' in input
+        ? await this.mfa.verifyTotp(parentId, input.code)
+        : await this.mfa.verifyRecoveryCode(parentId, input.recoveryCode));
+    if (!codeMatches) {
+      throw new BadRequestException();
+    }
+    await this.mfa.disable(parentId);
+    attempt.succeeded();
   }
 
   private async refuseWhenEnabled(parentId: string): Promise<void> {

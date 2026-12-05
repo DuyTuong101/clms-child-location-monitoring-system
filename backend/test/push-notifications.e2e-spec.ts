@@ -700,7 +700,12 @@ describe('Out-of-area browser notifications (e2e)', () => {
     app = undefined;
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      downgraded.exec(`DROP TABLE notification_deliveries;
+      downgraded.exec(`DROP TABLE parent_second_factor_failures;
+                       DROP TABLE parent_recovery_codes;
+                       DROP TABLE parent_authenticators;
+                       ALTER TABLE parent_sessions DROP COLUMN mfa;
+                       ALTER TABLE parent_sessions DROP COLUMN metadata;
+                       DROP TABLE notification_deliveries;
                        DROP TABLE alert_notifications;
                        DROP TABLE push_subscriptions;
                        PRAGMA user_version = 8;`);
@@ -710,7 +715,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
 
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 9,
+      user_version: 10,
     });
     await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
     await monitorChildA();

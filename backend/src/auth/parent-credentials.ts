@@ -42,6 +42,15 @@ export const secondFactorBody = z.union([
 
 export type SecondFactorProof = z.infer<typeof secondFactorBody>;
 
+const confirmingPassword = loginPassword.refine(fitsPasswordHasher);
+
+export const turnOffBody = z.union([
+  z.strictObject({ password: confirmingPassword, code: authenticatorCode }),
+  z.strictObject({ password: confirmingPassword, recoveryCode }),
+]);
+
+export type TurnOffInput = z.infer<typeof turnOffBody>;
+
 export interface SecondFactorRequired {
   secondFactorRequired: true;
 }

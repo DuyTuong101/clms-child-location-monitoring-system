@@ -79,7 +79,7 @@ describe('SQLite authentication stores', () => {
   );
 
   for (const contractCase of cases) {
-    it(contractCase.name, contractCase.run);
+    it(contractCase.name, () => contractCase.run());
   }
 
 });

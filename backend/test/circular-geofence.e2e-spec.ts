@@ -1038,7 +1038,12 @@ describe('Geofence monitoring (e2e)', () => {
     await app.close();
     const database = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      database.exec(`DROP TABLE notification_deliveries;
+      database.exec(`DROP TABLE parent_second_factor_failures;
+                     DROP TABLE parent_recovery_codes;
+                     DROP TABLE parent_authenticators;
+                     ALTER TABLE parent_sessions DROP COLUMN mfa;
+                     ALTER TABLE parent_sessions DROP COLUMN metadata;
+                     DROP TABLE notification_deliveries;
                      DROP TABLE alert_notifications;
                      DROP TABLE push_subscriptions;
                      DROP TABLE audit_records;
@@ -1123,7 +1128,7 @@ describe('Geofence monitoring (e2e)', () => {
       await readGeofence().expect(200, before.body);
       const { connection } = app.get(SqliteDatabase);
       const upgraded = connection.prepare('PRAGMA user_version').get();
-      expect(upgraded).toEqual({ user_version: 9 });
+      expect(upgraded).toEqual({ user_version: 10 });
       const migratedGeofence = connection
         .prepare(
           'SELECT result FROM child_geofences WHERE child_profile_id = ?',

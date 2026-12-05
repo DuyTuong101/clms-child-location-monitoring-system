@@ -26,11 +26,20 @@ describe('Two-step verification (e2e)', () => {
   let app: INestApplication<App> | undefined;
   let dbDirectory: string;
 
+  const logger = {
+    log: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    debug: vi.fn(),
+    verbose: vi.fn(),
+  };
+
   async function startApp() {
     const module = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
     app = module.createNestApplication();
+    app.useLogger(logger);
     configureHttp(app);
     await app.init();
   }
@@ -422,5 +431,103 @@ describe('Two-step verification (e2e)', () => {
       }
       await secondFactor(pending, { code: codeFor(enrollment) }).expect(200);
     });
+  });
+
+  describe('turning off', { timeout: 20_000 }, () => {
+    function turnOff(cookie: string, body: object) {
+      return client()
+        .delete('/auth/two-step')
+        .set('Cookie', cookie)
+        .send(body);
+    }
+
+    it('needs the password and a current code', async () => {
+      const { cookie, enrollment } = await enabledParent();
+      await turnOff(cookie, {
+        password: 'A-wrong-fictitious-password',
+        code: codeFor(enrollment),
+      }).expect(400);
+      await turnOff(cookie, {
+        password: parentA.password,
+        code: codeFor(enrollment, Date.now() + 10 * 60_000),
+      }).expect(400);
+      await status(cookie).expect(200, {
+        enabled: true,
+        recoveryCodesLeft: 10,
+      });
+
+      await turnOff(cookie, {
+        password: parentA.password,
+        code: codeFor(enrollment),
+      }).expect(204);
+      await status(cookie).expect(200, { enabled: false });
+      const response = await login(parentA).expect(200);
+      expect(response.body).toEqual({
+        id: expect.any(String),
+        email: parentA.email,
+      });
+      await turnOff(cookie, {
+        password: parentA.password,
+        code: codeFor(enrollment),
+      }).expect(409);
+    });
+
+    it('accepts a recovery code instead of an authenticator code', async () => {
+      const { cookie, recoveryCodes } = await enabledParent();
+      await turnOff(cookie, {
+        password: parentA.password,
+        recoveryCode: recoveryCodes[3],
+      }).expect(204);
+      await status(cookie).expect(200, { enabled: false });
+    });
+
+    it('counts wrong passwords and codes toward the sign-in limit', async () => {
+      const { cookie, enrollment } = await enabledParent();
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await turnOff(cookie, {
+          password: 'A-wrong-fictitious-password',
+          code: codeFor(enrollment),
+        }).expect(400);
+      }
+      await turnOff(cookie, {
+        password: parentA.password,
+        code: codeFor(enrollment),
+      }).expect(429, tooManyRequests);
+      await login(parentA).expect(429);
+    });
+
+    it('refuses anonymous and malformed requests', async () => {
+      const { cookie } = await enabledParent();
+      await client()
+        .delete('/auth/two-step')
+        .send({ password: parentA.password, code: '123456' })
+        .expect(401);
+      await turnOff(cookie, { password: parentA.password }).expect(400);
+      await turnOff(cookie, { code: '123456' }).expect(400);
+    });
+  });
+
+  it('keeps keys, codes, and passwords out of the logs', async () => {
+    const { enrollment, recoveryCodes, cookie } = await enabledParent();
+    const pending = await startSignIn(parentA);
+    await secondFactor(pending, { code: '000000' });
+    await secondFactor(pending, { recoveryCode: recoveryCodes[0] }).expect(200);
+    await client()
+      .delete('/auth/two-step')
+      .set('Cookie', cookie)
+      .send({ password: parentA.password, code: codeFor(enrollment) })
+      .expect(204);
+    const logged = Object.values(logger)
+      .flatMap((method) => method.mock.calls.flat())
+      .map((value) => String(value))
+      .join(' ');
+    for (const secret of [
+      enrollment.secret,
+      parentA.password,
+      process.env[keyVariable]!,
+      ...recoveryCodes,
+    ]) {
+      expect(logged).not.toContain(secret);
+    }
   });
 });
