@@ -1,0 +1,423 @@
+import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
+import { setTimeout as delay } from 'node:timers/promises';
+import { issuePairingCode } from '../children/pairing-codes.js';
+import type { SqliteDatabase } from '../database/sqlite-database.js';
+
+export type LoadSettings = {
+  devices: number;
+  warmupSeconds: number;
+  durationSeconds: number;
+};
+
+export type LoadTarget = LoadSettings & {
+  baseUrl: string;
+  database: SqliteDatabase;
+  webhookToken: string;
+};
+
+export type LatencySummary = {
+  samples: number;
+  p50: number;
+  p95: number;
+  p99: number;
+  max: number;
+};
+
+export type LoadErrors = {
+  status: Record<string, number>;
+  network: number;
+  mismatches: number;
+};
+
+export type LoadReport = {
+  settings: LoadSettings;
+  gpsToResult: LatencySummary;
+  parentReads: LatencySummary;
+  errors: LoadErrors;
+  verifiedDevices: number;
+  geofenceShapes: { CIRCLE: number; POLYGON: number };
+  passed: boolean;
+};
+
+type Reply = { response?: Response; body?: unknown; elapsedMs: number };
+type Point = { lat: number; lon: number };
+type Shape = 'CIRCLE' | 'POLYGON';
+type Device = {
+  index: number;
+  deviceId: string;
+  thingId: string;
+  email: string;
+  childId: string;
+  cookie: string;
+  shape: Shape;
+  reportsSent: number;
+  newestAccepted?: { updatedAt: number; inside: boolean };
+};
+
+export const latencyTargetMs = 1_000;
+const reportIntervalMs = 1_000;
+const pollIntervalMs = 2_000;
+const insideStreak = 10;
+const requestTimeoutMs = 10_000;
+const setupConcurrency = 10;
+const parentPassword = 'Load-test-fictitious-password';
+const center: Point = { lat: 10.77, lon: 106.66 };
+const outsidePoint: Point = { lat: center.lat + 0.01, lon: center.lon };
+const halfSide = 0.001;
+const geofences: Record<Shape, object> = {
+  CIRCLE: { type: 'CIRCLE', center, radiusMeters: 100 },
+  POLYGON: {
+    type: 'POLYGON',
+    points: [
+      { lat: center.lat - halfSide, lon: center.lon - halfSide },
+      { lat: center.lat - halfSide, lon: center.lon + halfSide },
+      { lat: center.lat + halfSide, lon: center.lon + halfSide },
+      { lat: center.lat + halfSide, lon: center.lon - halfSide },
+    ],
+  },
+};
+
+export function loadDeviceIds(count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `load-device-${index + 1}`);
+}
+
+export function summarize(latencies: number[]): LatencySummary {
+  const sorted = [...latencies].sort((left, right) => left - right);
+  const rank = (percentile: number) =>
+    sorted.length === 0
+      ? 0
+      : sorted[Math.max(0, Math.ceil((percentile / 100) * sorted.length) - 1)];
+  return {
+    samples: sorted.length,
+    p50: rank(50),
+    p95: rank(95),
+    p99: rank(99),
+    max: sorted.at(-1) ?? 0,
+  };
+}
+
+class LoadClient {
+  readonly errors: LoadErrors = { status: {}, network: 0, mismatches: 0 };
+
+  constructor(private readonly baseUrl: string) {}
+
+  async send(
+    method: string,
+    path: string,
+    options: { body?: unknown; cookie?: string } = {},
+  ): Promise<Reply> {
+    const headers: Record<string, string> = {};
+    if (options.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+    if (options.cookie) {
+      headers.Cookie = options.cookie;
+    }
+    const startedAt = performance.now();
+    try {
+      const response = await fetch(`${this.baseUrl}${path}`, {
+        method,
+        headers,
+        body:
+          options.body === undefined ? undefined : JSON.stringify(options.body),
+        signal: AbortSignal.timeout(requestTimeoutMs),
+      });
+      const text = await response.text();
+      return {
+        response,
+        body: text ? (JSON.parse(text) as unknown) : undefined,
+        elapsedMs: performance.now() - startedAt,
+      };
+    } catch {
+      return { elapsedMs: performance.now() - startedAt };
+    }
+  }
+
+  async expect(
+    step: string,
+    expectedStatus: number,
+    method: string,
+    path: string,
+    options: { body?: unknown; cookie?: string } = {},
+  ): Promise<Required<Reply>> {
+    const reply = await this.send(method, path, options);
+    if (reply.response?.status !== expectedStatus) {
+      throw new Error(
+        `Load setup failed at ${step}: expected ${expectedStatus}, received ${reply.response?.status ?? 'no response'}.`,
+      );
+    }
+    return reply as Required<Reply>;
+  }
+
+  count(response: Response | undefined, expectedStatus: number): boolean {
+    if (!response) {
+      this.errors.network += 1;
+      return false;
+    }
+    if (response.status !== expectedStatus) {
+      const key = String(response.status);
+      this.errors.status[key] = (this.errors.status[key] ?? 0) + 1;
+      return false;
+    }
+    return true;
+  }
+}
+
+function sessionCookie(response: Response): string {
+  const cookie = response.headers
+    .getSetCookie()
+    .find((value) => value.startsWith('__Host-clms-session='));
+  if (!cookie) {
+    throw new Error('Load setup failed at sign-in: no session cookie.');
+  }
+  return cookie.split(';')[0];
+}
+
+async function inBatches<T>(
+  items: T[],
+  operation: (item: T) => Promise<void>,
+): Promise<void> {
+  for (let start = 0; start < items.length; start += setupConcurrency) {
+    await Promise.all(
+      items.slice(start, start + setupConcurrency).map(operation),
+    );
+  }
+}
+
+async function prepareDevice(
+  client: LoadClient,
+  database: SqliteDatabase,
+  index: number,
+  deviceId: string,
+): Promise<Device> {
+  const number = index + 1;
+  const email = `load-parent-${number}@example.test`;
+  const credentials = { email, password: parentPassword };
+  const registration = await client.expect(
+    'registration',
+    201,
+    'POST',
+    '/auth/register',
+    { body: credentials },
+  );
+  const { id: parentId } = registration.body as { id: string };
+  const childId = randomUUID();
+  const thingId = `load-thing-${number}`;
+  database.connection
+    .prepare(
+      'INSERT INTO child_profiles (id, parent_id, display_name) VALUES (?, ?, ?)',
+    )
+    .run(childId, parentId, `Load Child ${number}`);
+  const code = issuePairingCode(database, {
+    profileId: childId,
+    deviceId,
+    thingId,
+  });
+  const login = await client.expect('sign-in', 200, 'POST', '/auth/login', {
+    body: credentials,
+  });
+  const cookie = sessionCookie(login.response);
+  const shape: Shape = index % 2 === 0 ? 'CIRCLE' : 'POLYGON';
+  await client.expect(
+    'pairing',
+    201,
+    'POST',
+    `/children/${childId}/pairing`,
+    { body: { code }, cookie },
+  );
+  await client.expect(
+    'geofence',
+    200,
+    'PUT',
+    `/children/${childId}/geofence`,
+    { body: geofences[shape], cookie },
+  );
+  await client.expect(
+    'monitoring',
+    200,
+    'PUT',
+    `/children/${childId}/geofence/monitoring`,
+    { body: { enabled: true }, cookie },
+  );
+  return {
+    index,
+    deviceId,
+    thingId,
+    email,
+    childId,
+    cookie,
+    shape,
+    reportsSent: 0,
+  };
+}
+
+function isInside(device: Device): boolean {
+  const position = device.reportsSent + (device.index % insideStreak);
+  return Math.floor(position / insideStreak) % 2 === 0;
+}
+
+async function verify(client: LoadClient, device: Device): Promise<boolean> {
+  const [location, geofence] = await Promise.all(
+    ['location', 'geofence'].map(async (resource) => {
+      const { response, body } = await client.send(
+        'GET',
+        `/children/${device.childId}/${resource}`,
+        { cookie: device.cookie },
+      );
+      return response?.status === 200 ? body : null;
+    }),
+  );
+  const expected = device.newestAccepted;
+  if (!expected || !location || !geofence) {
+    return false;
+  }
+  const { location: position } = location as {
+    location: { updatedAt: string } | null;
+  };
+  const { result, activeAlert } = geofence as {
+    result: string;
+    activeAlert: object | null;
+  };
+  return (
+    position?.updatedAt === new Date(expected.updatedAt).toISOString() &&
+    result === (expected.inside ? 'INSIDE' : 'OUTSIDE') &&
+    (activeAlert !== null) === !expected.inside
+  );
+}
+
+export async function runGpsLatencyLoad(
+  target: LoadTarget,
+): Promise<LoadReport> {
+  const { baseUrl, database, webhookToken, ...settings } = target;
+  const client = new LoadClient(baseUrl);
+  const deviceIds = loadDeviceIds(settings.devices);
+  const devices: Device[] = [];
+  await inBatches(
+    deviceIds.map((deviceId, index) => ({ deviceId, index })),
+    async ({ deviceId, index }) => {
+      devices[index] = await prepareDevice(client, database, index, deviceId);
+    },
+  );
+
+  const gpsLatencies: number[] = [];
+  const readLatencies: number[] = [];
+  const inFlight = new Set<Promise<void>>();
+  const startedAt = performance.now();
+  const measureFrom = startedAt + settings.warmupSeconds * 1_000;
+  const stopAt = measureFrom + settings.durationSeconds * 1_000;
+  const track = (work: Promise<void>) => {
+    inFlight.add(work);
+    void work.finally(() => inFlight.delete(work));
+  };
+
+  const sendReport = (device: Device) => {
+    const inside = isInside(device);
+    device.reportsSent += 1;
+    const updatedAt = Date.now();
+    const sentAt = performance.now();
+    const position = inside ? center : outsidePoint;
+    track(
+      client
+        .send('POST', `/webhooks/arduino/gps/${webhookToken}`, {
+          body: {
+            event_id: randomUUID(),
+            webhook_id: 'load-webhook',
+            device_id: device.deviceId,
+            thing_id: device.thingId,
+            values: [
+              {
+                id: 'load-gps',
+                name: 'Gps',
+                value: position,
+                updated_at: new Date(updatedAt).toISOString(),
+              },
+            ],
+          },
+        })
+        .then(({ response, elapsedMs }) => {
+          if (!client.count(response, 204)) {
+            return;
+          }
+          if (sentAt >= measureFrom) {
+            gpsLatencies.push(elapsedMs);
+          }
+          if (
+            !device.newestAccepted ||
+            updatedAt > device.newestAccepted.updatedAt
+          ) {
+            device.newestAccepted = { updatedAt, inside };
+          }
+        }),
+    );
+  };
+
+  const poll = (device: Device) => {
+    const sentAt = performance.now();
+    for (const resource of ['location', 'geofence']) {
+      track(
+        client
+          .send('GET', `/children/${device.childId}/${resource}`, {
+            cookie: device.cookie,
+          })
+          .then(({ response, elapsedMs }) => {
+            if (client.count(response, 200) && sentAt >= measureFrom) {
+              readLatencies.push(elapsedMs);
+            }
+          }),
+      );
+    }
+  };
+
+  const schedule = (
+    interval: number,
+    device: Device,
+    action: (device: Device) => void,
+  ) =>
+    (async () => {
+      let next = startedAt + (device.index / settings.devices) * interval;
+      while (next < stopAt) {
+        await delay(Math.max(0, next - performance.now()));
+        action(device);
+        next += interval;
+      }
+    })();
+
+  await Promise.all(
+    devices.flatMap((device) => [
+      schedule(reportIntervalMs, device, sendReport),
+      schedule(pollIntervalMs, device, poll),
+    ]),
+  );
+  while (inFlight.size > 0) {
+    await Promise.all(inFlight);
+  }
+
+  const verified = await Promise.all(
+    devices.map((device) => verify(client, device)),
+  );
+  const verifiedDevices = verified.filter(Boolean).length;
+  client.errors.mismatches = devices.length - verifiedDevices;
+
+  const gpsToResult = summarize(gpsLatencies);
+  const errors = client.errors;
+  const errorCount =
+    Object.values(errors.status).reduce((sum, count) => sum + count, 0) +
+    errors.network +
+    errors.mismatches;
+  return {
+    settings,
+    gpsToResult,
+    parentReads: summarize(readLatencies),
+    errors,
+    verifiedDevices,
+    geofenceShapes: {
+      CIRCLE: devices.filter(({ shape }) => shape === 'CIRCLE').length,
+      POLYGON: devices.filter(({ shape }) => shape === 'POLYGON').length,
+    },
+    passed:
+      gpsToResult.samples > 0 &&
+      gpsToResult.p95 < latencyTargetMs &&
+      errorCount === 0,
+  };
+}
