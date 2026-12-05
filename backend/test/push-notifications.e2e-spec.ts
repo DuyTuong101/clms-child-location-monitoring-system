@@ -628,7 +628,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
       finishSending(201);
     });
 
-    describe('retries', () => {
+    describe('retries', { timeout: 20_000 }, () => {
       async function openAlertWithFailingSender(
         ...answers: Array<number | Error>
       ) {
@@ -701,7 +701,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
           5000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000,
         ]);
         expect(deliveryStates()[0].status).toBe('PENDING');
-      }, 20_000);
+      });
 
       it.each([400, 401, 403, 413])(
         'stops after a permanent %i answer',
