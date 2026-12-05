@@ -40,14 +40,19 @@ export type LoadReport = {
   passed: boolean;
 };
 
+type Method = 'GET' | 'POST' | 'PUT';
+type RequestOptions = { body?: unknown; cookie?: string };
 type Reply = { response?: Response; body?: unknown; elapsedMs: number };
 type Point = { lat: number; lon: number };
 type Shape = 'CIRCLE' | 'POLYGON';
+type GeofenceBody =
+  | { type: 'CIRCLE'; center: Point; radiusMeters: number }
+  | { type: 'POLYGON'; points: Point[] };
+type ChildResource = 'location' | 'geofence';
 type Device = {
   index: number;
   deviceId: string;
   thingId: string;
-  email: string;
   childId: string;
   cookie: string;
   shape: Shape;
@@ -56,16 +61,18 @@ type Device = {
 };
 
 export const latencyTargetMs = 1_000;
-const reportIntervalMs = 1_000;
-const pollIntervalMs = 2_000;
+export const reportIntervalMs = 1_000;
+export const pollIntervalMs = 2_000;
+const childResources: ChildResource[] = ['location', 'geofence'];
 const insideStreak = 10;
 const requestTimeoutMs = 10_000;
+const cloudUpdateLeadMs = 100;
 const setupConcurrency = 10;
 const parentPassword = 'Load-test-fictitious-password';
 const center: Point = { lat: 10.77, lon: 106.66 };
 const outsidePoint: Point = { lat: center.lat + 0.01, lon: center.lon };
 const halfSide = 0.001;
-const geofences: Record<Shape, object> = {
+const geofences: Record<Shape, GeofenceBody> = {
   CIRCLE: { type: 'CIRCLE', center, radiusMeters: 100 },
   POLYGON: {
     type: 'POLYGON',
@@ -79,7 +86,10 @@ const geofences: Record<Shape, object> = {
 };
 
 export function loadDeviceIds(count: number): string[] {
-  return Array.from({ length: count }, (_, index) => `load-device-${index + 1}`);
+  return Array.from(
+    { length: count },
+    (_, index) => `load-device-${index + 1}`,
+  );
 }
 
 export function summarize(latencies: number[]): LatencySummary {
@@ -97,15 +107,26 @@ export function summarize(latencies: number[]): LatencySummary {
   };
 }
 
+function parseJson(text: string): unknown {
+  try {
+    return text ? (JSON.parse(text) as unknown) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 class LoadClient {
-  readonly errors: LoadErrors = { status: {}, network: 0, mismatches: 0 };
+  readonly failures: Omit<LoadErrors, 'mismatches'> = {
+    status: {},
+    network: 0,
+  };
 
   constructor(private readonly baseUrl: string) {}
 
   async send(
-    method: string,
+    method: Method,
     path: string,
-    options: { body?: unknown; cookie?: string } = {},
+    options: RequestOptions = {},
   ): Promise<Reply> {
     const headers: Record<string, string> = {};
     if (options.body !== undefined) {
@@ -126,7 +147,7 @@ class LoadClient {
       const text = await response.text();
       return {
         response,
-        body: text ? (JSON.parse(text) as unknown) : undefined,
+        body: parseJson(text),
         elapsedMs: performance.now() - startedAt,
       };
     } catch {
@@ -134,12 +155,12 @@ class LoadClient {
     }
   }
 
-  async expect(
+  async require(
     step: string,
     expectedStatus: number,
-    method: string,
+    method: Method,
     path: string,
-    options: { body?: unknown; cookie?: string } = {},
+    options: RequestOptions = {},
   ): Promise<Required<Reply>> {
     const reply = await this.send(method, path, options);
     if (reply.response?.status !== expectedStatus) {
@@ -150,14 +171,20 @@ class LoadClient {
     return reply as Required<Reply>;
   }
 
-  count(response: Response | undefined, expectedStatus: number): boolean {
+  readChild(device: Device, resource: ChildResource): Promise<Reply> {
+    return this.send('GET', `/children/${device.childId}/${resource}`, {
+      cookie: device.cookie,
+    });
+  }
+
+  succeeded(response: Response | undefined, expectedStatus: number): boolean {
     if (!response) {
-      this.errors.network += 1;
+      this.failures.network += 1;
       return false;
     }
     if (response.status !== expectedStatus) {
       const key = String(response.status);
-      this.errors.status[key] = (this.errors.status[key] ?? 0) + 1;
+      this.failures.status[key] = (this.failures.status[key] ?? 0) + 1;
       return false;
     }
     return true;
@@ -194,7 +221,7 @@ async function prepareDevice(
   const number = index + 1;
   const email = `load-parent-${number}@example.test`;
   const credentials = { email, password: parentPassword };
-  const registration = await client.expect(
+  const registration = await client.require(
     'registration',
     201,
     'POST',
@@ -214,26 +241,23 @@ async function prepareDevice(
     deviceId,
     thingId,
   });
-  const login = await client.expect('sign-in', 200, 'POST', '/auth/login', {
+  const login = await client.require('sign-in', 200, 'POST', '/auth/login', {
     body: credentials,
   });
   const cookie = sessionCookie(login.response);
   const shape: Shape = index % 2 === 0 ? 'CIRCLE' : 'POLYGON';
-  await client.expect(
-    'pairing',
-    201,
-    'POST',
-    `/children/${childId}/pairing`,
-    { body: { code }, cookie },
-  );
-  await client.expect(
+  await client.require('pairing', 201, 'POST', `/children/${childId}/pairing`, {
+    body: { code },
+    cookie,
+  });
+  await client.require(
     'geofence',
     200,
     'PUT',
     `/children/${childId}/geofence`,
     { body: geofences[shape], cookie },
   );
-  await client.expect(
+  await client.require(
     'monitoring',
     200,
     'PUT',
@@ -244,7 +268,6 @@ async function prepareDevice(
     index,
     deviceId,
     thingId,
-    email,
     childId,
     cookie,
     shape,
@@ -259,12 +282,8 @@ function isInside(device: Device): boolean {
 
 async function verify(client: LoadClient, device: Device): Promise<boolean> {
   const [location, geofence] = await Promise.all(
-    ['location', 'geofence'].map(async (resource) => {
-      const { response, body } = await client.send(
-        'GET',
-        `/children/${device.childId}/${resource}`,
-        { cookie: device.cookie },
-      );
+    childResources.map(async (resource) => {
+      const { response, body } = await client.readChild(device, resource);
       return response?.status === 200 ? body : null;
     }),
   );
@@ -311,11 +330,10 @@ export async function runGpsLatencyLoad(
     void work.finally(() => inFlight.delete(work));
   };
 
-  const sendReport = (device: Device) => {
+  const sendReport = (device: Device, scheduledAt: number) => {
     const inside = isInside(device);
     device.reportsSent += 1;
-    const updatedAt = Date.now();
-    const sentAt = performance.now();
+    const updatedAt = Date.now() - cloudUpdateLeadMs;
     const position = inside ? center : outsidePoint;
     track(
       client
@@ -336,10 +354,10 @@ export async function runGpsLatencyLoad(
           },
         })
         .then(({ response, elapsedMs }) => {
-          if (!client.count(response, 204)) {
+          if (!client.succeeded(response, 204)) {
             return;
           }
-          if (sentAt >= measureFrom) {
+          if (scheduledAt >= measureFrom) {
             gpsLatencies.push(elapsedMs);
           }
           if (
@@ -352,19 +370,14 @@ export async function runGpsLatencyLoad(
     );
   };
 
-  const poll = (device: Device) => {
-    const sentAt = performance.now();
-    for (const resource of ['location', 'geofence']) {
+  const poll = (device: Device, scheduledAt: number) => {
+    for (const resource of childResources) {
       track(
-        client
-          .send('GET', `/children/${device.childId}/${resource}`, {
-            cookie: device.cookie,
-          })
-          .then(({ response, elapsedMs }) => {
-            if (client.count(response, 200) && sentAt >= measureFrom) {
-              readLatencies.push(elapsedMs);
-            }
-          }),
+        client.readChild(device, resource).then(({ response, elapsedMs }) => {
+          if (client.succeeded(response, 200) && scheduledAt >= measureFrom) {
+            readLatencies.push(elapsedMs);
+          }
+        }),
       );
     }
   };
@@ -372,13 +385,13 @@ export async function runGpsLatencyLoad(
   const schedule = (
     interval: number,
     device: Device,
-    action: (device: Device) => void,
+    action: (device: Device, scheduledAt: number) => void,
   ) =>
     (async () => {
       let next = startedAt + (device.index / settings.devices) * interval;
       while (next < stopAt) {
         await delay(Math.max(0, next - performance.now()));
-        action(device);
+        action(device, next);
         next += interval;
       }
     })();
@@ -397,10 +410,12 @@ export async function runGpsLatencyLoad(
     devices.map((device) => verify(client, device)),
   );
   const verifiedDevices = verified.filter(Boolean).length;
-  client.errors.mismatches = devices.length - verifiedDevices;
 
   const gpsToResult = summarize(gpsLatencies);
-  const errors = client.errors;
+  const errors: LoadErrors = {
+    ...client.failures,
+    mismatches: devices.length - verifiedDevices,
+  };
   const errorCount =
     Object.values(errors.status).reduce((sum, count) => sum + count, 0) +
     errors.network +

@@ -13,6 +13,8 @@ import { RateLimitSettings } from '../rate-limits/rate-limit-settings.js';
 import {
   latencyTargetMs,
   loadDeviceIds,
+  pollIntervalMs,
+  reportIntervalMs,
   runGpsLatencyLoad,
   type LatencySummary,
   type LoadReport,
@@ -22,7 +24,7 @@ import {
 const port = 3106;
 const host = '127.0.0.1';
 const baseUrl = `http://${host}:${port}`;
-const anonymousRequestLimit = '1000';
+const rateLimitPrefix = 'CLMS_RATE_LIMIT_';
 const startupTimeoutMs = 30_000;
 
 const positiveInteger = z
@@ -86,7 +88,9 @@ async function waitForBackend(backend: ChildProcess): Promise<void> {
       }
     } catch {
       await delay(200);
+      continue;
     }
+    await delay(200);
   }
   throw new Error(`The backend did not answer within ${startupTimeoutMs} ms.`);
 }
@@ -108,15 +112,26 @@ function latencyLine(name: string, summary: LatencySummary): string {
   return `${name} (ms): samples ${summary.samples}, p50 ${milliseconds(summary.p50)}, p95 ${milliseconds(summary.p95)}, p99 ${milliseconds(summary.p99)}, max ${milliseconds(summary.max)}`;
 }
 
+function anonymousRequestLimit(devices: number): number {
+  return Math.max(1_000, devices * 4);
+}
+
 function rateLimitLines(): string[] {
   const settings = new RateLimitSettings();
   const seconds = (windowMs: number) => windowMs / 1_000;
-  return [
-    `  Sign-in failures: ${settings.loginAccountFailures.limit} per account, ${settings.loginClientFailures.limit} per client, per ${seconds(settings.loginAccountFailures.windowMs)} s`,
-    `  Parent requests: ${settings.parentRequests.limit} per ${seconds(settings.parentRequests.windowMs)} s`,
-    `  Anonymous requests: ${settings.anonymousRequests.limit} per ${seconds(settings.anonymousRequests.windowMs)} s (CLMS_RATE_LIMIT_ANONYMOUS_REQUESTS=${anonymousRequestLimit} for setup)`,
-    `  Webhook requests: ${settings.webhookDeviceRequests.limit} per device per ${seconds(settings.webhookDeviceRequests.windowMs)} s`,
-  ];
+  const values: Record<string, number> = {
+    LOGIN_ACCOUNT_FAILURES: settings.loginAccountFailures.limit,
+    LOGIN_CLIENT_FAILURES: settings.loginClientFailures.limit,
+    LOGIN_WINDOW_SECONDS: seconds(settings.loginAccountFailures.windowMs),
+    PARENT_REQUESTS: settings.parentRequests.limit,
+    ANONYMOUS_REQUESTS: settings.anonymousRequests.limit,
+    API_WINDOW_SECONDS: seconds(settings.parentRequests.windowMs),
+    WEBHOOK_DEVICE_REQUESTS: settings.webhookDeviceRequests.limit,
+    WEBHOOK_WINDOW_SECONDS: seconds(settings.webhookDeviceRequests.windowMs),
+  };
+  return Object.entries(values).map(
+    ([name, value]) => `  ${rateLimitPrefix}${name}=${value}`,
+  );
 }
 
 function errorLine({ errors }: LoadReport): string {
@@ -132,7 +147,7 @@ function print(report: LoadReport): void {
   console.log(
     [
       'GPS-to-result latency load (SCRUM-29)',
-      `Load: ${settings.devices} devices, one report per second each, ${settings.warmupSeconds} s warm-up, ${settings.durationSeconds} s measured, parent polling every 2 s`,
+      `Load: ${settings.devices} devices, one report every ${reportIntervalMs / 1_000} s each, ${settings.warmupSeconds} s warm-up, ${settings.durationSeconds} s measured, parent polling every ${pollIntervalMs / 1_000} s`,
       `Machine: Node.js ${process.version}, ${process.platform} ${process.arch}, ${cpu?.model.trim() ?? 'unknown CPU'} (${cpus().length} logical CPUs)`,
       'Rate limits:',
       ...rateLimitLines(),
@@ -152,11 +167,18 @@ async function run(settings: LoadSettings): Promise<boolean> {
   }
   const directory = mkdtempSync(join(tmpdir(), 'clms-gps-latency-'));
   const webhookToken = randomBytes(32).toString('base64url');
+  for (const name of Object.keys(process.env)) {
+    if (name.startsWith(rateLimitPrefix)) {
+      delete process.env[name];
+    }
+  }
   Object.assign(process.env, {
     CLMS_DB_PATH: join(directory, 'load.sqlite'),
     CLMS_ARDUINO_WEBHOOK_TOKEN: webhookToken,
     CLMS_ARDUINO_WEBHOOK_DEVICE_ID: loadDeviceIds(settings.devices).join(','),
-    CLMS_RATE_LIMIT_ANONYMOUS_REQUESTS: anonymousRequestLimit,
+    [`${rateLimitPrefix}ANONYMOUS_REQUESTS`]: String(
+      anonymousRequestLimit(settings.devices),
+    ),
     PORT: String(port),
   });
   const backend = spawn(
@@ -177,9 +199,12 @@ async function run(settings: LoadSettings): Promise<boolean> {
     print(report);
     return report.passed;
   } finally {
-    database?.onModuleDestroy();
-    await stopBackend(backend);
-    rmSync(directory, { force: true, recursive: true, maxRetries: 5 });
+    try {
+      database?.onModuleDestroy();
+    } finally {
+      await stopBackend(backend);
+      rmSync(directory, { force: true, recursive: true, maxRetries: 5 });
+    }
   }
 }
 

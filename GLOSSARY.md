@@ -50,7 +50,7 @@ One independently designed way of deciding whether a position lies within a **ge
 
 **GPS-to-result latency**
 
-The time from CLMS receiving a GPS report to that report's **geofence result** being stored and readable.
+The time from a GPS report being sent to CLMS until CLMS confirms that the report's **geofence result** is stored and readable.
 
 **Checker disagreement**
 

@@ -58,15 +58,16 @@ A single repeatable command starts the compiled backend in its own process with 
 - Even-numbered devices use a **circular geofence** and odd-numbered devices a **four-point geofence**. **Monitoring** is on for all of them.
 - Each device alternates between an inside position and an outside position every 10 reports. Device *i* starts *i* mod 10 reports into its cycle, so alert openings spread across seconds and runs repeat identically.
 - Sending is open-loop: each device sends on its own one-second schedule whether or not its previous report has been answered, so a slow response cannot hide later delays. Device schedules are spread evenly across each second.
-- Each report carries a new event ID and the current time as its Cloud update time, so it is fresh and newer than the stored position.
-- Percentiles use the nearest-rank method over the measured samples.
+- Each report carries a new event ID and a Cloud update time 100 ms before it is sent, so it is fresh and newer than the stored position. A real Cloud update also precedes its delivery. The lead absorbs millisecond clock differences between the load generator and the backend, which otherwise rejected about one report in 7,000 as future-dated.
+- A request belongs to the measured period when its scheduled send time falls inside it. Percentiles use the nearest-rank method over the measured samples.
+- Errors are counted over the warm-up and the measured period.
 
 ### Setup and rate limits
 
-- Child profiles cannot be created through the API, so the command seeds the child profiles, registered devices, and pairing codes directly into the temporary database before starting the backend.
+- Child profiles cannot be created through the API. After each parent registers, the load module writes the child profile, registered device, and pairing code directly into the database under test.
 - Over HTTP, each parent registers, signs in, redeems its pairing code, saves its geofence, and turns monitoring on.
-- Register and sign-in make 200 anonymous requests from loopback, which share one bucket. The command sets `CLMS_RATE_LIMIT_ANONYMOUS_REQUESTS` to 1000 for the backend under test. Every other [SCRUM-25 limit](scrum-25-rate-limits.md#load-testing-scrum-29) keeps its default: one report per second per device is a tenth of the device limit, and polling is 60 requests per minute per parent against a limit of 300.
-- Every `429` counts as an error. The command prints each rate-limit variable's value with the results.
+- Register and sign-in make 200 anonymous requests from loopback, which share one bucket. The command sets `CLMS_RATE_LIMIT_ANONYMOUS_REQUESTS` to 1000, or four times the device count when that is larger, for the backend under test. It drops every other `CLMS_RATE_LIMIT_*` value inherited from the shell. Every other [SCRUM-25 limit](scrum-25-rate-limits.md#load-testing-scrum-29) keeps its default: one report per second per device is a tenth of the device limit, and polling is 60 requests per minute per parent against a limit of 300.
+- Every `429` counts as an error. The command prints the effective value of each rate-limit variable with the results.
 
 ### Database journal
 
@@ -75,7 +76,7 @@ The first 100-device run failed with a GPS-to-result p95 near 2.9 seconds. Every
 ### Command
 
 - `npm run load:gps-latency` runs the compiled command after `npm run build`, from `backend/`. It accepts the options in the load table.
-- The command creates a temporary directory, generates a webhook token and the device and Thing IDs, seeds the database, starts the compiled backend on port 3106 with that database, the token, the device list, and the raised anonymous limit, and waits for it to answer. It then sets up, warms up, measures, verifies, stops the backend, and removes the directory, including after a failure.
+- The command creates a temporary directory, generates a webhook token and the device IDs, starts the compiled backend on port 3106 with that database, the token, the device list, and the raised anonymous limit, and waits for it to answer. It then sets up, warms up, measures, verifies, stops the backend, and removes the directory, including after a failure.
 - It prints the load, the rate-limit values, Node.js version, platform, and CPU model, then GPS-to-result and parent read latency (sample count, p50, p95, p99, maximum in milliseconds) and errors grouped by status code, network failure, and result mismatch.
 - It exits with code `1` when GPS-to-result p95 is one second or more, when any error occurs, or when setup fails. Otherwise it exits with `0`.
 - The load logic is one module whose entry point takes the backend's base URL, a connection to its database, the webhook token, and the load settings, and returns the report. The command wraps it with process and directory management. Tests call the module against an in-process backend.
