@@ -78,6 +78,21 @@ describe('reliability case generator', () => {
     }
   });
 
+  it('spans every four-point geofence from 50 m to 5 km', () => {
+    const spans = generateCases(12345, 4_000).flatMap(({ shape }) =>
+      shape.type === 'POLYGON'
+        ? [
+            Math.max(
+              ...shape.points.flatMap((from) =>
+                shape.points.map((to) => centralDistanceMeters(from, to)),
+              ),
+            ),
+          ]
+        : [],
+    );
+    expect(spans.filter((span) => span < 50 || span > 5_000)).toEqual([]);
+  });
+
   it('generates both convex and concave four-point geofences', () => {
     const turns = cases.flatMap(({ shape, antimeridian }) => {
       if (shape.type !== 'POLYGON' || antimeridian) {

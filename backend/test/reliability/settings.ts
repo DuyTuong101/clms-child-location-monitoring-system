@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 
-export type RunSettings = { seed: number; count: number };
+type RunSettings = { seed: number; count: number };
 
 const digits = /^(0|[1-9]\d*)$/;
 const seedLimit = 2 ** 32;

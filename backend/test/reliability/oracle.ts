@@ -10,7 +10,7 @@ export type OracleShape =
 export type ExpectedResult = 'INSIDE' | 'OUTSIDE' | 'UNDECIDED';
 
 export const meanEarthRadiusMeters = 6_371_008.8;
-export const undecidedBandMeters = 1e-6;
+const undecidedBandMeters = 1e-6;
 
 type Decimal = { units: bigint; exponent: number };
 type Vertex = { x: bigint; y: bigint };
@@ -28,7 +28,7 @@ export function expectedResult(
     }
     return distance < shape.radiusMeters ? 'INSIDE' : 'OUTSIDE';
   }
-  return polygonContains(shape.points, position) ? 'INSIDE' : 'OUTSIDE';
+  return fourPointContains(shape.points, position) ? 'INSIDE' : 'OUTSIDE';
 }
 
 export function centralDistanceMeters(
@@ -73,7 +73,7 @@ function unitVector({ lat, lon }: OraclePosition): [number, number, number] {
   ];
 }
 
-function polygonContains(
+function fourPointContains(
   points: readonly OraclePosition[],
   position: OraclePosition,
 ): boolean {

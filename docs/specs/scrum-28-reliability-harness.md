@@ -41,7 +41,7 @@ These conditions are the "agreed test conditions" of REL-1.
 
 - Every report is valid and fresh: an approved paired device, a new event ID, coordinates in range, and a Cloud update time equal to the backend clock at receipt.
 - Half of the cases are circles and half are four-point geofences. With an odd count, the extra case is a circle. Each case uses a new geofence and one position.
-- Circle radii range from 20 m to 5 km. Four-point geofences span 50 m to 5 km, and both convex and concave shapes occur. Centers are spread over the globe with latitude within ±80°, and no vertex lies at a pole. Five percent of the shapes of each kind cross the 180° meridian.
+- Circle radii range from 20 m to 5 km. The largest distance between two vertices of a four-point geofence ranges from 50 m to 5 km. About 30% of four-point geofences are concave. Centers are spread over the globe with latitude within ±80°, and no vertex lies at a pole. Five percent of the shapes of each kind cross the 180° meridian.
 - Each shape cycles through a fixed pattern of position categories, so the proportions are exact:
 
 | Category | Circle | Four-point |
@@ -86,7 +86,7 @@ The oracle is written from the SCRUM-10 and SCRUM-11 rules and uses algorithms d
 
 - A seeded pseudo-random generator written for the harness drives every choice. The seed is an unsigned 32-bit integer. When none is given, the run draws one and prints it.
 - Circle positions come from the spherical destination formula at a chosen distance and bearing. The generator checks that the oracle's distance is within 1e-6 m of the intended distance and resamples otherwise.
-- Four-point vertices use seven decimal places. Shapes are star-shaped around their center, with a minimum angular gap between vertices. The generator rejects shapes with collinear consecutive vertices. Exact edge points are built as decimal strings with at most 15 significant digits, so their JSON numbers keep the same decimal value.
+- Four-point vertices use seven decimal places. Shapes are star-shaped around their center: consecutive vertices are 65° to 165° apart. A concave shape gets one vertex much closer to the center than the others. The generator rejects shapes with collinear consecutive vertices. Exact edge points are built as decimal strings with at most 15 significant digits, so their JSON numbers keep the same decimal value.
 - The generator labels each case with the oracle and checks that the label matches the category's intent. Near-boundary four-point positions take their label from the oracle.
 
 ### Independence

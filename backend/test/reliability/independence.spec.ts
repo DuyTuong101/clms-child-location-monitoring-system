@@ -39,9 +39,10 @@ describe('reliability harness independence', () => {
   it('keeps every harness module away from backend geofence code', () => {
     const violations = harnessFiles().flatMap((name) =>
       importsOf(name)
-        .filter((specifier) => specifier.startsWith('.'))
         .filter((specifier) =>
-          resolve(harnessDirectory, specifier).startsWith(geofenceDirectory),
+          specifier.startsWith('.')
+            ? resolve(harnessDirectory, specifier).startsWith(geofenceDirectory)
+            : specifier.includes('geofences'),
         )
         .map((specifier) => `${name} imports ${specifier}`),
     );

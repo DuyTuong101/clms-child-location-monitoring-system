@@ -19,7 +19,7 @@ export type ReliabilityCase = {
 };
 
 type Random = () => number;
-type Polygon = Extract<OracleShape, { type: 'POLYGON' }>;
+type FourPoint = Extract<OracleShape, { type: 'POLYGON' }>;
 type Circle = Extract<OracleShape, { type: 'CIRCLE' }>;
 type Local = { x: number; y: number };
 
@@ -27,12 +27,13 @@ const metersPerDegree = (meanEarthRadiusMeters * Math.PI) / 180;
 const constructionToleranceMeters = 1e-6;
 const nearestBoundaryMeters = 0.001;
 const patternLength = 20;
+const concaveShare = 0.3;
 const circlePattern: Category[] = [
   ...Array<Category>(10).fill('NEAR'),
   ...Array<Category>(5).fill('INSIDE'),
   ...Array<Category>(5).fill('OUTSIDE'),
 ];
-const polygonPattern: Category[] = [
+const fourPointPattern: Category[] = [
   ...Array<Category>(8).fill('NEAR'),
   ...Array<Category>(5).fill('INSIDE'),
   ...Array<Category>(5).fill('OUTSIDE'),
@@ -47,10 +48,10 @@ export function generateCases(seed: number, count: number): ReliabilityCase[] {
     const slot = ordinal % patternLength;
     const antimeridian =
       slot === Math.floor(ordinal / patternLength) % patternLength;
-    const category = (isCircle ? circlePattern : polygonPattern)[slot];
+    const category = (isCircle ? circlePattern : fourPointPattern)[slot];
     const generated = isCircle
       ? circleCase(random, category, antimeridian)
-      : polygonCase(random, category, antimeridian);
+      : fourPointCase(random, category, antimeridian);
     return { index: offset + 1, category, antimeridian, ...generated };
   });
 }
@@ -74,7 +75,7 @@ function logBetween(random: Random, low: number, high: number): number {
   return Math.exp(between(random, Math.log(low), Math.log(high)));
 }
 
-function fixed(value: number, digits: number): number {
+function roundTo(value: number, digits: number): number {
   const rounded = Number(value.toFixed(digits));
   return rounded === 0 ? 0 : rounded;
 }
@@ -93,19 +94,19 @@ function metersPerLongitudeDegree(lat: number): number {
   return metersPerDegree * Math.cos((lat * Math.PI) / 180);
 }
 
-function center(
+function randomCenter(
   random: Random,
   antimeridian: boolean,
   spanMeters: number,
 ): OraclePosition {
-  const lat = fixed(between(random, -80, 80), 7);
+  const lat = roundTo(between(random, -80, 80), 7);
   if (!antimeridian) {
-    return { lat, lon: fixed(between(random, -179.5, 179.5), 7) };
+    return { lat, lon: roundTo(between(random, -179.5, 179.5), 7) };
   }
   const offset =
     (between(random, 0.05, 0.8) * spanMeters) / metersPerLongitudeDegree(lat);
   const lon = random() < 0.5 ? 180 - offset : -180 + offset;
-  return { lat, lon: fixed(lon, 7) };
+  return { lat, lon: roundTo(lon, 7) };
 }
 
 function destination(
@@ -134,10 +135,10 @@ function destination(
 }
 
 function circleCase(random: Random, category: Category, antimeridian: boolean) {
-  const radiusMeters = fixed(between(random, 20, 5_000), 2);
+  const radiusMeters = roundTo(between(random, 20, 5_000), 2);
   const shape: Circle = {
     type: 'CIRCLE',
-    center: center(random, antimeridian, radiusMeters),
+    center: randomCenter(random, antimeridian, radiusMeters),
     radiusMeters,
   };
   for (;;) {
@@ -175,17 +176,22 @@ function circleDistance(
   return random() < 0.5 ? radiusMeters - gap : radiusMeters + gap;
 }
 
-function polygonCase(
+function fourPointCase(
   random: Random,
   category: Category,
   antimeridian: boolean,
 ) {
-  const spanMeters = between(random, 50, 5_000);
-  const middle = center(random, antimeridian, spanMeters / 2);
-  const shape = polygonAround(random, middle, spanMeters, antimeridian);
+  const target = between(random, 50, 5_000);
+  const middle = randomCenter(random, antimeridian, target / 2);
+  const { shape, spanMeters } = fourPointAround(
+    random,
+    middle,
+    target,
+    antimeridian,
+  );
   const corners = shape.points.map((point) => toLocal(middle, point));
   for (;;) {
-    const position = polygonPosition(
+    const position = fourPointPosition(
       random,
       category,
       shape,
@@ -193,9 +199,6 @@ function polygonCase(
       corners,
       spanMeters,
     );
-    if (!position) {
-      continue;
-    }
     const expected = expectedResult(shape, position);
     if (expected === 'UNDECIDED') {
       continue;
@@ -213,46 +216,73 @@ function polygonCase(
   }
 }
 
-function polygonAround(
+function fourPointAround(
   random: Random,
   middle: OraclePosition,
-  spanMeters: number,
+  target: number,
   antimeridian: boolean,
-): Polygon {
+): { shape: FourPoint; spanMeters: number } {
+  const concave = random() < concaveShare;
   for (;;) {
     const weights = [random(), random(), random(), random()];
     const total = weights.reduce((sum, weight) => sum + weight, 0);
     let angle = between(random, 0, 360);
-    const points = weights.map((weight) => {
-      angle += 40 + (weight / total) * 200;
-      const radius = between(random, 0.2, 0.5) * spanMeters;
+    const points = weights.map((weight, index) => {
+      angle += 65 + (weight / total) * 100;
+      const radius =
+        concave && index === 0
+          ? between(random, 0.02, 0.15) * target
+          : between(random, 0.3, 0.5) * target;
       return fromLocal(middle, {
         x: radius * Math.cos((angle * Math.PI) / 180),
         y: radius * Math.sin((angle * Math.PI) / 180),
       });
     });
     const rounded = points.map(({ lat, lon }) => ({
-      lat: fixed(lat, 7),
-      lon: fixed(wrapLongitude(lon), 7),
+      lat: roundTo(lat, 7),
+      lon: roundTo(wrapLongitude(lon), 7),
     }));
     const crosses =
       rounded.some(({ lon }) => lon > 90) &&
       rounded.some(({ lon }) => lon < -90);
-    if (isSimpleFourPoint(rounded) && crosses === antimeridian) {
+    const spanMeters = Math.max(
+      ...rounded.flatMap((from) =>
+        rounded.map((to) => centralDistanceMeters(from, to)),
+      ),
+    );
+    if (
+      isSimpleFourPoint(rounded) &&
+      crosses === antimeridian &&
+      isConcave(rounded.map((point) => toLocal(middle, point))) === concave &&
+      spanMeters >= 50 &&
+      spanMeters <= 5_000
+    ) {
       const [a, b, c, d] = rounded;
-      return { type: 'POLYGON', points: [a, b, c, d] };
+      return { shape: { type: 'POLYGON', points: [a, b, c, d] }, spanMeters };
     }
   }
 }
 
-function polygonPosition(
+function isConcave(corners: Local[]): boolean {
+  const turns = corners.map((current, index) => {
+    const previous = corners[(index + 3) % 4];
+    const next = corners[(index + 1) % 4];
+    return Math.sign(
+      (current.x - previous.x) * (next.y - current.y) -
+        (current.y - previous.y) * (next.x - current.x),
+    );
+  });
+  return new Set(turns).size > 1;
+}
+
+function fourPointPosition(
   random: Random,
   category: Category,
-  shape: Polygon,
+  shape: FourPoint,
   middle: OraclePosition,
   corners: Local[],
   spanMeters: number,
-): OraclePosition | undefined {
+): OraclePosition {
   if (category === 'INSIDE') {
     return fromLocal(middle, {
       x: between(random, -0.5, 0.5) * spanMeters,
@@ -290,7 +320,7 @@ function polygonPosition(
 }
 
 function decimalEdgePoint(
-  shape: Polygon,
+  shape: FourPoint,
   edge: number,
   tenths: number,
 ): OraclePosition {
