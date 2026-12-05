@@ -26,7 +26,7 @@ The approved association between an **Arduino device** and a **child profile**.
 
 **Geofence**
 
-The permitted area configured for a **child profile**.
+The permitted area configured for a **child profile**. Parents see it as the allowed area.
 
 **Circular geofence**
 
