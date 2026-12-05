@@ -1248,9 +1248,17 @@ describe('Geofence monitoring (e2e)', () => {
       await pair();
       await saveGeofence(circle).expect(200);
       await sendPosition('outside-before-enable', 0).expect(204);
+      const warn = vi.spyOn(Logger.prototype, 'warn');
       const fault = disagree();
 
       await setMonitoring(true).expect(200, monitored('UNKNOWN'));
+      expect(warn).toHaveBeenCalledWith(
+        `Geofence cross-check DISAGREEMENT between the primary (${
+          Checker === PrimaryGeofenceChecker ? 'INSIDE' : 'OUTSIDE'
+        }) and secondary (${
+          Checker === PrimaryGeofenceChecker ? 'OUTSIDE' : 'INSIDE'
+        }) checkers for child ${childA}.`,
+      );
       await sendPosition('inside-while-disagreeing', 1_000, inside).expect(204);
       await readGeofence().expect(200, monitored('UNKNOWN'));
       await saveGeofence(polygon).expect(200, monitored('UNKNOWN', polygon));
@@ -1297,6 +1305,7 @@ describe('Geofence monitoring (e2e)', () => {
         await setMonitoring(true).expect(200, monitored('UNKNOWN'));
         await sendPosition('outside-while-faulty', 1_000).expect(204);
         await readGeofence().expect(200, monitored('UNKNOWN'));
+        await saveGeofence(polygon).expect(200, monitored('UNKNOWN', polygon));
         expect(warn).toHaveBeenCalledWith(expect.stringContaining(childA));
         const logged = warn.mock.calls.map(([message]) => String(message));
         expect(logged.some((message) => message.includes(kind))).toBe(true);
@@ -1306,7 +1315,7 @@ describe('Geofence monitoring (e2e)', () => {
 
         injected.mockRestore();
         await sendPosition('agreed-inside', 2_000, inside).expect(204);
-        await readGeofence().expect(200, monitored('INSIDE'));
+        await readGeofence().expect(200, monitored('INSIDE', polygon));
       },
     );
 

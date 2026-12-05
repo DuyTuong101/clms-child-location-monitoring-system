@@ -19,8 +19,6 @@ import { SecondaryGeofenceChecker } from './secondary-geofence-checker.js';
 
 type OwnedChild = { parentId: string; childId: string };
 type CheckerFault = 'EXCEPTION' | 'TIMEOUT';
-
-const checkerBudgetMs = 100;
 type GeofenceResult = 'INSIDE' | 'OUTSIDE' | 'UNKNOWN';
 type GeofenceRow =
   | {
@@ -48,6 +46,8 @@ type AlertRow =
       alertUpdatedAt: number;
     }
   | { alertId: null; alertLat: null; alertLon: null; alertUpdatedAt: null };
+
+const checkerBudgetMs = 100;
 
 const shapeColumns = [
   'type',
@@ -121,6 +121,10 @@ function sameGeometry(left: Geofence, right: Geofence): boolean {
   return right.type === 'POLYGON' && samePolygon(left, right);
 }
 
+function classification(inside: boolean): GeofenceResult {
+  return inside ? 'INSIDE' : 'OUTSIDE';
+}
+
 function timedCheck(
   checker: GeofenceChecker,
   geofence: Geofence,
@@ -129,10 +133,7 @@ function timedCheck(
   const startedAt = Date.now();
   let answer: unknown;
   try {
-    answer = checker.contains(geofence, {
-      lat: position.lat,
-      lon: position.lon,
-    });
+    answer = checker.contains(geofence, position);
   } catch {
     return 'EXCEPTION';
   }
@@ -340,11 +341,11 @@ export class ChildGeofences {
     }
     if (primary !== secondary) {
       this.logger.warn(
-        `Geofence cross-check DISAGREEMENT for child ${childId}.`,
+        `Geofence cross-check DISAGREEMENT between the primary (${classification(primary)}) and secondary (${classification(secondary)}) checkers for child ${childId}.`,
       );
       return 'UNKNOWN';
     }
-    return primary ? 'INSIDE' : 'OUTSIDE';
+    return classification(primary);
   }
 
   private setResult(childId: string, result: GeofenceResult | null): void {

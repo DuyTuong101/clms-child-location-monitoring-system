@@ -30,7 +30,7 @@ Classify every position with two independently designed **geofence checkers** ag
 
 - Keep the existing circle and four-point algorithms as the primary checker.
 - Add a secondary checker as a separate production module beside the existing geofence code. It imports nothing from the primary circle or four-point modules. It uses only the shared geofence and position types and receives the geofence that the primary checker evaluates. It implements its own decimal parsing, longitude handling, and containment tests.
-- Secondary circle check: the spherical Vincenty formula, the `atan2` of the cross-product and dot-product magnitudes, with the same mean Earth radius of 6,371,008.8 meters. Compute the longitude difference with the secondary module's own normalization. Count the boundary as `INSIDE` at floating-point precision with the secondary module's own tolerance.
+- Secondary circle check: the spherical Vincenty formula, the `atan2` of the cross-product and dot-product magnitudes, with the same mean Earth radius of 6,371,008.8 meters. Compute the longitude difference with an error-free sum so that tiny circles at the antimeridian stay exact. Write the north and along components in terms of the latitude difference and the longitude versine, so that the formula never subtracts two products near one. That subtraction would leave an error of about a nanometer at every boundary away from the equator. Count a distance up to `radius × (1 + 2^-48)`, about 16 units in the last place, as `INSIDE`.
 - Secondary four-point check: a winding number over the same unwrapped boundary semantics as [SCRUM-11](scrum-11-four-point-geofence.md#implementation-decisions). Use each coordinate's shortest round-trip decimal as an exact value. Vertices and points on an edge are `INSIDE` with zero tolerance. Exact decimal semantics keep exact boundary cases such as a diagonal edge in agreement. Binary-exact values would put them on different sides.
 - Positions within the tiny band where the two circle formulas round differently become `UNKNOWN`. This is the intended safe outcome.
 
@@ -40,7 +40,7 @@ Classify every position with two independently designed **geofence checkers** ag
 - Both checkers receive the same geofence object and position inside the existing transaction, so they see the same geofence version.
 - Measure each checker with the backend clock. A checker that throws, returns a non-boolean, or exceeds 100 ms counts as a fault. The time budget is checked after the checker returns, because checks run synchronously inside the SQLite transaction. A checker that never returns still blocks the request. Preemption would require moving checks off the request thread and is outside this ticket.
 - Agreement on `INSIDE` sets `INSIDE` and closes any open alert. Agreement on `OUTSIDE` sets `OUTSIDE` and opens an alert unless one is open. A disagreement or fault sets `UNKNOWN` and leaves the open alert row unchanged. The API already hides the active alert while the result is `UNKNOWN`, matching the [SCRUM-12 episode rules](scrum-12-gps-expiry.md#implementation-decisions).
-- Log a warning for every disagreement or fault with the child ID, the checker, and the fault kind (`DISAGREEMENT`, `EXCEPTION`, `TIMEOUT`). Omit coordinates.
+- Log a warning for every disagreement or fault with the child ID, the checker, and the fault kind (`DISAGREEMENT`, `EXCEPTION`, `TIMEOUT`). A disagreement names each checker's answer. Omit coordinates.
 - The API contract, SQLite schema, and frontend stay unchanged.
 
 ## Testing Decisions
@@ -51,7 +51,7 @@ Run each slice in order. Observe a failing assertion for the new behavior, imple
 
 | Slice | Observable completion criteria |
 | --- | --- |
-| 1. Secondary checker | Unit tests classify interior, exterior, and exact boundary points for both shapes with the secondary checker. Include the SCRUM-10 equatorial boundary circle, the antimeridian circle, and every SCRUM-11 polygon case in the HTTP suite: diagonal edge, vertices, concave, straight-through vertex, antimeridian, wide unwrapped interval, and smallest decimal scale. |
+| 1. Secondary checker | Unit tests classify interior, exterior, and exact boundary points for both shapes with the secondary checker. Points on meridian boundaries at every latitude count as `INSIDE`. Include the SCRUM-10 equatorial boundary circle, the antimeridian circle, and every SCRUM-11 polygon case in the HTTP suite: diagonal edge, vertices, concave, straight-through vertex, antimeridian, wide unwrapped interval, and smallest decimal scale. |
 | 2. Disagreement | For each checker, a mock that inverts the other's answer yields `UNKNOWN` through GPS reports, activation, and a geometry change. No alert opens, and an inside position never publishes `INSIDE`. |
 | 3. Exception and timeout | For each checker, a mock that throws, and a mock that advances the clock past 100 ms before answering, both yield `UNKNOWN` with no alert and no `INSIDE`. A result exactly at the budget is accepted. |
 | 4. Held episode | With an open alert, a disagreement yields `UNKNOWN` and hides the alert. A later agreed `OUTSIDE` restores the same alert ID and opening data. An agreed `INSIDE` closes it. |

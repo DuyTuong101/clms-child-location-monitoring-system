@@ -1,107 +1,84 @@
+import type { Geofence } from './geofence-checker.js';
+import type { Polygon } from './polygon.js';
 import { SecondaryGeofenceChecker } from './secondary-geofence-checker.js';
 
-type Expected = 'INSIDE' | 'OUTSIDE';
+type ExpectedResult = 'INSIDE' | 'OUTSIDE';
+type LonLat = readonly [lon: number, lat: number];
 
 const checker = new SecondaryGeofenceChecker();
+const meanEarthRadiusMeters = 6_371_008.8;
 
-function circleAt(lat: number, lon: number, radiusMeters: number) {
-  return { type: 'CIRCLE' as const, center: { lat, lon }, radiusMeters };
+function circleAt([lon, lat]: LonLat, radiusMeters: number): Geofence {
+  return { type: 'CIRCLE', center: { lat, lon }, radiusMeters };
 }
 
-function polygonAt(
-  ...points: [
-    [number, number],
-    [number, number],
-    [number, number],
-    [number, number],
-  ]
-) {
+function polygonAt(...corners: [LonLat, LonLat, LonLat, LonLat]): Geofence {
   return {
-    type: 'POLYGON' as const,
-    points: points.map(([lon, lat]) => ({ lat, lon })) as [
-      { lat: number; lon: number },
-      { lat: number; lon: number },
-      { lat: number; lon: number },
-      { lat: number; lon: number },
-    ],
+    type: 'POLYGON',
+    points: corners.map(([lon, lat]) => ({ lat, lon })) as Polygon['points'],
   };
 }
 
-function classify(contains: boolean): Expected {
-  return contains ? 'INSIDE' : 'OUTSIDE';
+function classify(geofence: Geofence, [lon, lat]: LonLat): ExpectedResult {
+  return checker.contains(geofence, { lat, lon }) ? 'INSIDE' : 'OUTSIDE';
 }
 
 describe('SecondaryGeofenceChecker', () => {
   it.each([
     {
       name: 'a 1 km circle at the origin',
-      shape: circleAt(0, 0, 1_000),
+      shape: circleAt([0, 0], 1_000),
       cases: [
         [0, 0, 'INSIDE'],
-        [0, 0.008, 'INSIDE'],
-        [0, 0.02, 'OUTSIDE'],
-        [0.01, 0, 'OUTSIDE'],
+        [0.008, 0, 'INSIDE'],
+        [0.02, 0, 'OUTSIDE'],
+        [0, 0.01, 'OUTSIDE'],
       ],
     },
     {
       name: 'an equatorial circle whose boundary passes through one degree of longitude',
-      shape: circleAt(0, 0, 111_195.0802335329),
+      shape: circleAt([0, 0], 111_195.0802335329),
       cases: [
-        [0, 1, 'INSIDE'],
-        [0, -1, 'INSIDE'],
         [1, 0, 'INSIDE'],
-        [0, 1.000001, 'OUTSIDE'],
+        [-1, 0, 'INSIDE'],
+        [0, 1, 'INSIDE'],
+        [1.000001, 0, 'OUTSIDE'],
       ],
     },
     {
       name: 'a nanometre circle beside the antimeridian',
-      shape: circleAt(0, 179.99999999999997, 1e-9),
+      shape: circleAt([179.99999999999997, 0], 1e-9),
       cases: [
-        [0, -180, 'OUTSIDE'],
-        [0, 179.99999999999997, 'INSIDE'],
+        [-180, 0, 'OUTSIDE'],
+        [179.99999999999997, 0, 'INSIDE'],
       ],
     },
     {
       name: 'a centimetre circle across the antimeridian',
-      shape: circleAt(0, 180, 0.01),
+      shape: circleAt([180, 0], 0.01),
       cases: [
-        [0, -180, 'INSIDE'],
-        [0, -179.99999999999997, 'INSIDE'],
-        [0, -179.9999, 'OUTSIDE'],
+        [-180, 0, 'INSIDE'],
+        [-179.99999999999997, 0, 'INSIDE'],
+        [-179.9999, 0, 'OUTSIDE'],
       ],
     },
     {
       name: 'a circle centred on the north pole',
-      shape: circleAt(90, 0, 1_000),
+      shape: circleAt([0, 90], 1_000),
       cases: [
-        [89.995, 45, 'INSIDE'],
-        [89.995, -135, 'INSIDE'],
-        [89.99, 123, 'OUTSIDE'],
+        [45, 89.995, 'INSIDE'],
+        [-135, 89.995, 'INSIDE'],
+        [123, 89.99, 'OUTSIDE'],
       ],
     },
     {
       name: 'a circle centred on the south pole',
-      shape: circleAt(-90, 180, 5.5),
+      shape: circleAt([180, -90], 5.5),
       cases: [
-        [-90, 0, 'INSIDE'],
-        [-89.9999, 0, 'OUTSIDE'],
+        [0, -90, 'INSIDE'],
+        [0, -89.9999, 'OUTSIDE'],
       ],
     },
-  ] as const)('classifies positions against $name', ({ shape, cases }) => {
-    for (const [lat, lon, expected] of cases) {
-      expect({
-        lat,
-        lon,
-        result: classify(checker.contains(shape, { lat, lon })),
-      }).toEqual({
-        lat,
-        lon,
-        result: expected,
-      });
-    }
-  });
-
-  it.each([
     {
       name: 'a decimal diagonal with vertices and both sides of an edge',
       shape: polygonAt(
@@ -191,16 +168,28 @@ describe('SecondaryGeofenceChecker', () => {
       ],
     },
   ] as const)('classifies positions against $name', ({ shape, cases }) => {
-    for (const [lon, lat, expected] of cases) {
-      expect({
-        lat,
-        lon,
-        result: classify(checker.contains(shape, { lat, lon })),
-      }).toEqual({
-        lat,
-        lon,
-        result: expected,
-      });
+    const observed = cases.map(([lon, lat]) => [
+      lon,
+      lat,
+      classify(shape, [lon, lat]),
+    ]);
+    expect(observed).toEqual(cases);
+  });
+
+  it('counts a point on a meridian boundary as inside at every latitude', () => {
+    const outsideBoundary: LonLat[] = [];
+    for (let centerLat = -80; centerLat <= 80; centerLat += 0.731) {
+      for (const offset of [0.001, -0.003, 0.0172]) {
+        const center: LonLat = [62.324409, centerLat];
+        const point: LonLat = [62.324409, centerLat + offset];
+        const radiusMeters =
+          (meanEarthRadiusMeters * Math.abs(point[1] - centerLat) * Math.PI) /
+          180;
+        if (classify(circleAt(center, radiusMeters), point) !== 'INSIDE') {
+          outsideBoundary.push(point);
+        }
+      }
     }
+    expect(outsideBoundary).toEqual([]);
   });
 });

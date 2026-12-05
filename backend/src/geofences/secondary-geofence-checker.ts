@@ -34,17 +34,16 @@ function centralAngle(
   position: CheckedPosition,
 ): number {
   const deltaLongitude = radians(longitudeDelta(center.lon, position.lon));
+  const deltaLatitude = radians(position.lat - center.lat);
   const sinCenter = Math.sin(radians(center.lat));
-  const sinPosition = Math.sin(radians(position.lat));
   const cosCenter = cosineOfLatitude(center.lat);
   const cosPosition = cosineOfLatitude(position.lat);
+  const longitudeVersine = 2 * Math.sin(deltaLongitude / 2) ** 2;
   const east = cosPosition * Math.sin(deltaLongitude);
   const north =
-    cosCenter * sinPosition -
-    sinCenter * cosPosition * Math.cos(deltaLongitude);
+    Math.sin(deltaLatitude) + sinCenter * cosPosition * longitudeVersine;
   const along =
-    sinCenter * sinPosition +
-    cosCenter * cosPosition * Math.cos(deltaLongitude);
+    Math.cos(deltaLatitude) - cosCenter * cosPosition * longitudeVersine;
   return Math.atan2(Math.hypot(east, north), along);
 }
 
@@ -108,19 +107,16 @@ function containsQuadrilateral(
   points: CheckedPosition[],
   position: CheckedPosition,
 ): boolean {
-  const scaled = toCommonScale([
+  const [halfTurn, pointLon, pointLat, ...cornerValues] = toCommonScale([
     180,
-    ...points.flatMap(({ lon, lat }) => [lon, lat]),
     position.lon,
     position.lat,
+    ...points.flatMap(({ lon, lat }) => [lon, lat]),
   ]);
-  const [halfTurn, ...rest] = scaled;
   const corners = points.map((_, index) => ({
-    lon: rest[2 * index],
-    lat: rest[2 * index + 1],
+    lon: cornerValues[2 * index],
+    lat: cornerValues[2 * index + 1],
   }));
-  const pointLon = rest[2 * points.length];
-  const pointLat = rest[2 * points.length + 1];
 
   const ring: Vertex[] = [];
   let x = corners[0].lon;
