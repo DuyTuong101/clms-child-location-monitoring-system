@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { INestApplication } from '@nestjs/common';
+import { type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -10,7 +10,11 @@ import { AppModule } from '../src/app.module.js';
 import { issuePairingCode } from '../src/children/pairing-codes.js';
 import { seedDemoChildren } from '../src/children/seed-demo-children.js';
 import { configureHttp } from '../src/configure-http.js';
-import type { GeofenceChecker } from '../src/geofences/geofence-checker.js';
+import type {
+  CheckedPosition,
+  Geofence,
+  GeofenceChecker,
+} from '../src/geofences/geofence-checker.js';
 import { PrimaryGeofenceChecker } from '../src/geofences/primary-geofence-checker.js';
 import { SecondaryGeofenceChecker } from '../src/geofences/secondary-geofence-checker.js';
 import { SqliteDatabase } from '../src/database/sqlite-database.js';
@@ -1257,6 +1261,65 @@ describe('Geofence monitoring (e2e)', () => {
       await sendPosition('agreed-outside', 3_000, laterOutside).expect(204);
       const agreed = await readGeofence().expect(200);
       expectAlert(agreed.body, 3_000, laterOutside, polygon);
+    });
+
+    it.each([
+      [
+        'throws',
+        () => () => {
+          throw new Error('injected checker fault');
+        },
+        'EXCEPTION',
+      ],
+      [
+        'returns a non-boolean answer',
+        () => () => 'INSIDE' as unknown as boolean,
+        'EXCEPTION',
+      ],
+      [
+        'answers after its 100 ms budget',
+        (real: GeofenceChecker['contains']) =>
+          (geofence: Geofence, position: CheckedPosition) => {
+            vi.setSystemTime(Date.now() + 101);
+            return real(geofence, position);
+          },
+        'TIMEOUT',
+      ],
+    ] as const)(
+      'reports UNKNOWN without an alert when the checker %s',
+      async (_fault, fault, kind) => {
+        const warn = vi.spyOn(Logger.prototype, 'warn');
+        await pair();
+        await saveGeofence(circle).expect(200);
+        await sendPosition('inside-before-enable', 0, inside).expect(204);
+        const injected = faultChecker(fault);
+
+        await setMonitoring(true).expect(200, monitored('UNKNOWN'));
+        await sendPosition('outside-while-faulty', 1_000).expect(204);
+        await readGeofence().expect(200, monitored('UNKNOWN'));
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining(childA));
+        const logged = warn.mock.calls.map(([message]) => String(message));
+        expect(logged.some((message) => message.includes(kind))).toBe(true);
+        expect(
+          logged.some((message) => /0\.0[0-9]|lat|lon/.test(message)),
+        ).toBe(false);
+
+        injected.mockRestore();
+        await sendPosition('agreed-inside', 2_000, inside).expect(204);
+        await readGeofence().expect(200, monitored('INSIDE'));
+      },
+    );
+
+    it('accepts an answer that arrives exactly at the 100 ms budget', async () => {
+      await pair();
+      await saveGeofence(circle).expect(200);
+      await sendPosition('inside-before-enable', 0, inside).expect(204);
+      faultChecker((real) => (geofence, position) => {
+        vi.setSystemTime(Date.now() + 100);
+        return real(geofence, position);
+      });
+
+      await setMonitoring(true).expect(200, monitored('INSIDE'));
     });
   });
 });

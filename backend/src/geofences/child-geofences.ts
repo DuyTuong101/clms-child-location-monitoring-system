@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { SqliteDatabase } from '../database/sqlite-database.js';
@@ -11,12 +12,15 @@ import {
   reportedPosition,
 } from '../location/gps-position.js';
 import { sameCircle } from './circle.js';
-import type { Geofence } from './geofence-checker.js';
+import type { Geofence, GeofenceChecker } from './geofence-checker.js';
 import { samePolygon } from './polygon.js';
 import { PrimaryGeofenceChecker } from './primary-geofence-checker.js';
 import { SecondaryGeofenceChecker } from './secondary-geofence-checker.js';
 
 type OwnedChild = { parentId: string; childId: string };
+type CheckerFault = 'EXCEPTION' | 'TIMEOUT';
+
+const checkerBudgetMs = 100;
 type GeofenceResult = 'INSIDE' | 'OUTSIDE' | 'UNKNOWN';
 type GeofenceRow =
   | {
@@ -117,8 +121,31 @@ function sameGeometry(left: Geofence, right: Geofence): boolean {
   return right.type === 'POLYGON' && samePolygon(left, right);
 }
 
+function timedCheck(
+  checker: GeofenceChecker,
+  geofence: Geofence,
+  position: GpsPosition,
+): boolean | CheckerFault {
+  const startedAt = Date.now();
+  let answer: unknown;
+  try {
+    answer = checker.contains(geofence, {
+      lat: position.lat,
+      lon: position.lon,
+    });
+  } catch {
+    return 'EXCEPTION';
+  }
+  if (Date.now() - startedAt > checkerBudgetMs) {
+    return 'TIMEOUT';
+  }
+  return typeof answer === 'boolean' ? answer : 'EXCEPTION';
+}
+
 @Injectable()
 export class ChildGeofences {
+  private readonly logger = new Logger(ChildGeofences.name);
+
   constructor(
     private readonly database: SqliteDatabase,
     private readonly primaryChecker: PrimaryGeofenceChecker,
@@ -262,7 +289,7 @@ export class ChildGeofences {
       this.setResult(childId, 'UNKNOWN');
       return;
     }
-    const result = this.crossCheck(geofence, position);
+    const result = this.crossCheck(childId, geofence, position);
     if (result === 'UNKNOWN') {
       this.setResult(childId, 'UNKNOWN');
       return;
@@ -289,12 +316,32 @@ export class ChildGeofences {
   }
 
   private crossCheck(
+    childId: string,
     geofence: Geofence,
     position: GpsPosition,
   ): GeofenceResult {
-    const primary = this.primaryChecker.contains(geofence, position);
-    const secondary = this.secondaryChecker.contains(geofence, position);
+    const answers = (
+      [
+        ['primary', this.primaryChecker],
+        ['secondary', this.secondaryChecker],
+      ] as const
+    ).map(([name, checker]) => {
+      const answer = timedCheck(checker, geofence, position);
+      if (typeof answer !== 'boolean') {
+        this.logger.warn(
+          `Geofence cross-check ${answer} from the ${name} checker for child ${childId}.`,
+        );
+      }
+      return answer;
+    });
+    const [primary, secondary] = answers;
+    if (typeof primary !== 'boolean' || typeof secondary !== 'boolean') {
+      return 'UNKNOWN';
+    }
     if (primary !== secondary) {
+      this.logger.warn(
+        `Geofence cross-check DISAGREEMENT for child ${childId}.`,
+      );
       return 'UNKNOWN';
     }
     return primary ? 'INSIDE' : 'OUTSIDE';
