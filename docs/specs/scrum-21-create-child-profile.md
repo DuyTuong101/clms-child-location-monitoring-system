@@ -53,7 +53,7 @@ The dashboard gets an **Add child** action. It opens a page where the parent ent
 
 - **API client.** `createChild(displayName)` posts to `/children` and returns the created profile.
 - **Session list.** The session controller gains an operation that adds a created profile to the authenticated list at once and then reloads the list from the server, so the dashboard shows the child in server order. A failed reload keeps the added profile.
-- **Route.** `/dashboard/children/new`, inside the signed-in layout, titled “Add child”. The static segment wins over the child profile route.
+- **Route.** `/dashboard/add-child`, inside the signed-in layout, titled “Add child”. It sits outside `/dashboard/children/`, so only child profile links start with that prefix, which the existing smoke suites rely on.
 - **Dashboard.** The page header shows **Add child** (a primary `ButtonLink`) next to **Refresh profiles**. The empty-state card adds the same link. Text stays parent-facing.
 - **Add child page.** A `PageHeader` titled “Add child” with the description “Enter your child's name. You can pair their device on the next page.” and a “Back to overview” link. One card holds a form with the `Input` “Display name” and buttons **Create profile** (primary) and **Cancel** (secondary link to `/dashboard`).
   - The website trims the name and checks 1–100 characters before sending. A blank or too-long name, or a `400`, shows “Enter a display name with 1–100 characters.” on the field, matching the rename form.
