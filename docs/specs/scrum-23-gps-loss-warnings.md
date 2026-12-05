@@ -47,7 +47,7 @@ A separate watchdog process checks the age of every monitored child's latest pos
 - Only a missing or stale position opens a warning. `UNKNOWN` from **checker disagreement** ([SCRUM-27](scrum-27-geofence-cross-check.md)) or from a rejected GPS jump (SCRUM-30) belongs to SR2 and opens none.
 - Turning monitoring on without a usable position opens the warning in the next sweep, inside the one-second deadline.
 - At the end of each sweep the watchdog records a heartbeat time in the database.
-- The watchdog also runs the [SCRUM-24 delivery worker](scrum-24-notification-retry.md#retry-worker). It wakes the worker after the sweep's transaction commits, so it sends the new warning's deliveries at once and retries them while the backend is stopped.
+- The watchdog also runs the [SCRUM-24 delivery worker](scrum-24-notification-retry.md#retry-worker), which sends every due delivery, alert or warning. It wakes the worker after the sweep's transaction commits, so it sends the new warning's deliveries at once and keeps retrying deliveries while the backend is stopped.
 
 ### Ending a warning
 

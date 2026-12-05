@@ -8,11 +8,9 @@ import { SqliteDatabase } from '../database/sqlite-database.js';
 import { PushSender, type PushTarget } from './push-sender.js';
 import { WebPushSettings } from './web-push-settings.js';
 
-type DeliveryKey = {
-  alertId: string | null;
-  warningId: string | null;
-  endpoint: string;
-};
+type DeliveryKey = (
+  { alertId: string; warningId: null } | { alertId: null; warningId: string }
+) & { endpoint: string };
 
 type DueDelivery = {
   key: DeliveryKey;
@@ -64,39 +62,47 @@ function isoTime(time: number | null): string | null {
   return time === null ? null : new Date(time).toISOString();
 }
 
-function dueDelivery({
-  alertId,
-  warningId,
-  endpoint,
-  p256dh,
-  auth,
-  attempts,
-  childId,
-  childName,
-  ...position
-}: DueDeliveryRow): DueDelivery {
-  const id = alertId ?? warningId ?? '';
-  const payload =
-    alertId === null
-      ? {
-          kind: 'GPS_LOSS',
-          warningId,
-          childId,
-          childName,
-          lastUpdatedAt: isoTime(position.lastPositionAt),
-        }
-      : {
-          kind: 'OUT_OF_AREA',
-          alertId,
-          childId,
-          childName,
-          lat: position.lat,
-          lon: position.lon,
-          updatedAt: isoTime(position.reportedAt),
-        };
+function pushMessage(row: DueDeliveryRow) {
+  const { childId, childName } = row;
+  if (row.alertId !== null) {
+    return {
+      id: row.alertId,
+      subject: `alert ${row.alertId}`,
+      payload: {
+        kind: 'OUT_OF_AREA',
+        alertId: row.alertId,
+        childId,
+        childName,
+        lat: row.lat,
+        lon: row.lon,
+        updatedAt: isoTime(row.reportedAt),
+      },
+    };
+  }
   return {
-    key: { alertId, warningId, endpoint },
-    subject: alertId === null ? `warning ${id}` : `alert ${id}`,
+    id: row.warningId,
+    subject: `warning ${row.warningId}`,
+    payload: {
+      kind: 'GPS_LOSS',
+      warningId: row.warningId,
+      childId,
+      childName,
+      lastUpdatedAt: isoTime(row.lastPositionAt),
+    },
+  };
+}
+
+function dueDelivery(row: DueDeliveryRow): DueDelivery {
+  const { id, subject, payload } = pushMessage(row);
+  const { endpoint, p256dh, auth, attempts } = row;
+  const key = (
+    row.alertId === null
+      ? { alertId: null, warningId: row.warningId, endpoint }
+      : { alertId: row.alertId, warningId: null, endpoint }
+  ) satisfies DeliveryKey;
+  return {
+    key,
+    subject,
     target: { endpoint, p256dh, auth },
     topic: id.replaceAll('-', ''),
     payload: JSON.stringify(payload),
@@ -212,9 +218,14 @@ export class NotificationDeliveryWorker
         const claimed = this.database.connection
           .prepare(
             `UPDATE notification_deliveries SET claimed_until = $claimedUntil
-             WHERE (alert_id = $alertId OR warning_id = $warningId) AND endpoint = $endpoint
+             WHERE alert_id IS $alertId AND warning_id IS $warningId AND endpoint = $endpoint
                AND status = 'PENDING' AND next_attempt_at <= $now
-               AND (claimed_until IS NULL OR claimed_until <= $now)`,
+               AND (claimed_until IS NULL OR claimed_until <= $now)
+               AND NOT EXISTS (
+                 SELECT 1 FROM monitoring_warnings AS warning
+                 WHERE warning.id = notification_deliveries.warning_id
+                   AND warning.resolved_at IS NOT NULL
+               )`,
           )
           .run({ ...key, now, claimedUntil: now + claimLeaseMs });
         return claimed.changes === 1;
@@ -262,14 +273,21 @@ export class NotificationDeliveryWorker
     }
   }
 
-  private removeGoneSubscription({ subject, target }: DueDelivery): void {
+  private removeGoneSubscription({ key, subject, target }: DueDelivery): void {
     try {
-      this.database.connection
+      const { connection } = this.database;
+      connection
         .prepare(
           `DELETE FROM push_subscriptions
            WHERE endpoint = $endpoint AND p256dh = $p256dh AND auth = $auth`,
         )
         .run(target);
+      connection
+        .prepare(
+          `UPDATE notification_deliveries SET claimed_until = NULL
+           WHERE alert_id IS $alertId AND warning_id IS $warningId AND endpoint = $endpoint`,
+        )
+        .run(key);
     } catch {
       this.logger.error(
         `The gone push subscription for ${subject} could not be removed.`,
@@ -291,7 +309,7 @@ export class NotificationDeliveryWorker
           `UPDATE notification_deliveries
            SET status = $status, attempts = $attempts, attempted_at = $now, claimed_until = NULL,
                next_attempt_at = coalesce($nextAttemptAt, next_attempt_at)
-           WHERE (alert_id = $alertId OR warning_id = $warningId) AND endpoint = $endpoint
+           WHERE alert_id IS $alertId AND warning_id IS $warningId AND endpoint = $endpoint
              AND (status = 'PENDING' OR ($status = 'SENT' AND status = 'EXPIRED'))`,
         )
         .run({

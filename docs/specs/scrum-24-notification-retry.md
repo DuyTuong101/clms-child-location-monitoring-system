@@ -55,7 +55,7 @@ A **notification delivery** has one of four states. The database row is the sing
 
 - Without push keys there is nothing to send, and the worker does not run.
 - The backend and the [SCRUM-23 watchdog](scrum-23-gps-loss-warnings.md#watchdog-process) each run one worker on the same database. A worker runs every second and right after a transaction that records a new alert or warning commits. Each run first expires stale `PENDING` deliveries, then sends every due `PENDING` delivery that no worker has claimed.
-- Before sending, a worker claims the delivery: in an immediate transaction it sets `claimed_until` to one minute ahead on a due `PENDING` row whose lease is empty or past, and sends only when that update changed the row. Recording the outcome clears the lease. A worker that stops mid-send leaves a lease that lapses after a minute, so another worker retries it. The lease exceeds the 10 s request timeout, so a live send is never sent twice.
+- Before sending, a worker claims the delivery: in an immediate transaction it sets `claimed_until` to one minute ahead on a due `PENDING` row whose lease is empty or past, and sends only when that update changed the row. Recording the outcome, or finding a gone subscription re-registered with new keys, clears the lease. A warning delivery is never claimed once its **monitoring interruption** has ended. A worker that stops mid-send leaves a lease that lapses after a minute, so another worker retries it. The lease exceeds the 10 s request timeout, so a live send is never sent twice.
 - After a restart every `PENDING` delivery that is due is sent on the first run. Deliveries that are backing off wait for their scheduled time.
 - Delivery is at least once. A crash after the push service accepted a send but before `SENT` was recorded sends it again after the restart. Each push carries the alert or warning ID without hyphens as its Web Push `Topic`, so the push service replaces an undelivered copy, and the service worker sets the notification `tag` to the same ID, so the browser replaces a shown copy. No new **alert notification**, warning, or delivery row is ever created by a retry.
 - Each send keeps the SCRUM-22 message: TTL 3,600 s, urgency `high`, a 10 s request timeout, and the child's display name at sending time.
@@ -68,7 +68,7 @@ Migration 11 rebuilds `notification_deliveries` with an attempt count, the next 
 
 ### GPS-loss warnings
 
-[SCRUM-23](scrum-23-gps-loss-warnings.md) records GPS-loss warning deliveries in the same table. Migration 12 adds the `claimed_until` lease column with them. The worker sends and retries warning deliveries exactly like alert deliveries, with the `GPS_LOSS` payload, and the watchdog's worker keeps them going while the backend is stopped.
+[SCRUM-23](scrum-23-gps-loss-warnings.md) records GPS-loss warning deliveries in the same table. Migration 12 adds the `claimed_until` lease column with them. The worker sends and retries warning deliveries exactly like alert deliveries, with the `GPS_LOSS` payload, and the watchdog's worker keeps alert and warning deliveries going while the backend is stopped.
 
 ### Website
 
