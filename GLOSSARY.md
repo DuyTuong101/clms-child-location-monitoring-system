@@ -82,7 +82,11 @@ The record that an **out-of-area alert** must be pushed to the parent who owns t
 
 **Notification delivery**
 
-The sending of one **alert notification** to one **push subscription**, and whether it was sent.
+The sending of one **alert notification** to one **push subscription**, and whether it is still pending, was sent, failed for good, or expired.
+
+**Expired delivery**
+
+A **notification delivery** that CLMS stopped retrying because its **out-of-area alert** closed or the retry window ended before the push service accepted it.
 
 **Two-step verification**
 

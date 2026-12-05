@@ -330,7 +330,7 @@ describe('Two-step verification (e2e)', () => {
     });
   });
 
-  it('upgrades a schema version 10 database and keeps its sessions', async () => {
+  it('upgrades a schema version 11 database and keeps its sessions', async () => {
     await startApp();
     await register(parentA);
     const cookie = await signIn(parentA);
@@ -339,7 +339,7 @@ describe('Two-step verification (e2e)', () => {
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
       downgraded.exec(`${removeTwoStepVerification}
-                       PRAGMA user_version = 10;`);
+                       PRAGMA user_version = 11;`);
     } finally {
       downgraded.close();
     }
@@ -347,7 +347,7 @@ describe('Two-step verification (e2e)', () => {
     await startApp();
     expect(
       app!.get(SqliteDatabase).connection.prepare('PRAGMA user_version').get(),
-    ).toEqual({ user_version: 11 });
+    ).toEqual({ user_version: 12 });
     await client().get('/children').set('Cookie', cookie).expect(200);
     await turnOn(cookie);
   });

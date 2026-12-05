@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { NOTIFICATIONS_ROUTE } from '../configure-http.js';
 import { DatabaseModule } from '../database/sqlite-database.js';
 import { AlertNotifications } from './alert-notifications.js';
+import { NotificationDeliveryWorker } from './notification-delivery-worker.js';
 import { PushSender } from './push-sender.js';
 import {
   PushSubscriptions,
@@ -61,6 +62,7 @@ class NotificationsController {
     WebPushSettings,
     PushSubscriptions,
     AlertNotifications,
+    NotificationDeliveryWorker,
     { provide: PushSender, useClass: WebPushSender },
   ],
   exports: [AlertNotifications],
