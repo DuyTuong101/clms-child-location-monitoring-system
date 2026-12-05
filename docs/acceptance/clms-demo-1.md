@@ -159,3 +159,19 @@ Verified frontend revision `b7533728bcbe95eb10f846aaec822033506c91d6` against th
 The rehearsal network's router DNS answered “non-existent domain” for `tile.openstreetmap.org`, while public resolvers returned the tile servers. The localhost run used a Chrome instance that mapped the tile host to a resolved address. Before Demo 1, turn on Chrome's secure DNS or use a public resolver on the demo laptop and phone. Without tiles, the marker, coordinates, timestamp, centering, and point picking still work.
 
 CLMS pins frontend `3618c67e519f33b0c295e486fb8a2d015ae594cf`, the merge of PR #14, whose tree matches the verified revision. If the live rehearsal fails, move the pin back to the Demo 1 fallback `3dd67ed2dd35194c70bc22bec22e075dfa86343a`. See the [SCRUM-17 spec](../specs/scrum-17-street-map.md) for scope and decisions. [SCRUM-17](https://clms-ase.atlassian.net/browse/SCRUM-17) tracks acceptance.
+
+## SCRUM-26 audit records
+
+Backend revision `abc5628`, rebased on `341849e`, passed lint, typecheck, 1 unit test, 91 HTTP E2E tests, and build locally on Node.js 22.23.2. The E2E run included [10 audit tests](../../backend/test/audit-records.e2e-spec.ts) with two fictitious parents and isolated SQLite files. The success, monitoring, and pairing slices failed before their implementation. The rejected-save test failed with error recording removed. The excluded-data, route, restart, and read-filter tests passed on their first run. A forced audit insert failure showed that the earlier operator order wrote a `FAILED` record for a committed change.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Geofence saves | Saved, unchanged, invalid (`400`), another parent's (`404`), and unknown-child (`404`) saves each produced one record with the actor, requested child, `GEOFENCE_SAVE`, outcome, and status. Anonymous (`401`) and cross-origin (`403`) saves produced none. |
+| Pass | Monitoring updates | Enabling without a geofence (`409`), enabling, an unchanged enable, and disabling recorded `MONITORING_ENABLE` or `MONITORING_DISABLE`. Invalid bodies recorded `MONITORING_UPDATE` with `400`. Another parent's disable recorded that parent as the actor with `404`. |
+| Pass | Pairing redemptions | Two concurrent redemptions of one code recorded one `SUCCEEDED` `201` and one `REJECTED` `400`. A conflicting pairing (`409`), a wrong code (`400`), and another parent's profile (`404`) were each recorded. |
+| Pass | Excluded data and access | Serialized records contained no coordinates, password, email, session token, pairing code, device or Thing ID, or webhook token. Parent requests to `/audit`, `/audit-records`, and child audit paths returned `404`. |
+| Pass | Restart, upgrade, and write failure | Records survived restart. A database downgraded to v7 upgraded to v8 and resumed recording. When the audit insert failed after a committed save, the response was `500`, the geofence remained, and no record was written. |
+| Pass | Compiled API and operator command | Against port 3103 and a temporary SQLite file, the compiled API recorded a save, an enable, another parent's denied disable, a pairing, and a replayed code. An anonymous save was not recorded. `npm run demo:audit-log` printed JSON Lines oldest first with ISO times. `--child` and `--limit` filtered the output, and `--limit 0` printed the usage and exited with `1`. Neither the records nor the server log contained the code, password, coordinates, device IDs, or webhook token. |
+| Pending | Integrated GitHub CI | Verify Backend CI on the PR and on the merged revision. |
+
+See the [SCRUM-26 spec](../specs/scrum-26-audit-records.md) for scope and decisions. [SCRUM-26](https://clms-ase.atlassian.net/browse/SCRUM-26) tracks acceptance.
