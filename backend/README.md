@@ -4,7 +4,8 @@ Run the NestJS API for Demo 1 with Node.js 22.23.x and npm.
 
 ## Run locally
 
-From the repository root, run these commands.
+Set `CLMS_MFA_ENCRYPTION_KEY` as described below, then run these commands from
+the repository root.
 
 ```bash
 cd backend
@@ -25,6 +26,20 @@ another local file. To tune sign-in and request limits, set the variables in the
 To send browser notifications for out-of-area alerts, run
 `npx web-push generate-vapid-keys` and set the three `CLMS_WEB_PUSH_` variables
 described in the [SCRUM-22 spec](../docs/specs/scrum-22-push-alerts.md#sending).
+
+The backend refuses to start without `CLMS_MFA_ENCRYPTION_KEY`, the key that
+encrypts parents' authenticator keys for
+[two-step verification](../docs/specs/scrum-32-two-step-verification.md#encryption-key).
+Generate one once from `backend/` and keep it with the database, outside the
+repository:
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
+
+Starting with a different key leaves parents with two-step verification unable
+to use their authenticator app. They can still sign in with a recovery code and
+turn two-step verification off and on again.
 
 To run the compiled API, use these commands from `backend/`.
 

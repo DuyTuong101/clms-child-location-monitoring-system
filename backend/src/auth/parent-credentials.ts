@@ -31,6 +31,30 @@ export const registrationBody = loginBody.extend({
 
 export type ParentCredentialsInput = z.infer<typeof registrationBody>;
 
+export const authenticatorCode = z.string().regex(/^[0-9]{6}$/);
+
+const recoveryCode = z.string().min(1).max(32);
+
+export const secondFactorBody = z.union([
+  z.strictObject({ code: authenticatorCode }),
+  z.strictObject({ recoveryCode }),
+]);
+
+export type SecondFactorProof = z.infer<typeof secondFactorBody>;
+
+const confirmingPassword = loginPassword.refine(fitsPasswordHasher);
+
+export const turnOffBody = z.union([
+  z.strictObject({ password: confirmingPassword, code: authenticatorCode }),
+  z.strictObject({ password: confirmingPassword, recoveryCode }),
+]);
+
+export type TurnOffInput = z.infer<typeof turnOffBody>;
+
+export interface SecondFactorRequired {
+  secondFactorRequired: true;
+}
+
 export interface ParentAccount {
   id: string;
   email: string;
@@ -68,10 +92,32 @@ export class ParentCredentials {
     return { id, email };
   }
 
-  async verify({
+  account(id: string): ParentAccount {
+    const parent = this.database.connection
+      .prepare('SELECT id, email FROM parents WHERE id = ?')
+      .get(id) as ParentAccount | undefined;
+    if (!parent) {
+      throw new UnauthorizedException();
+    }
+    return { id: parent.id, email: parent.email };
+  }
+
+  async verify(input: ParentCredentialsInput): Promise<ParentAccount> {
+    const parent = await this.matching(input);
+    if (!parent) {
+      throw new UnauthorizedException();
+    }
+    return parent;
+  }
+
+  async matches(input: ParentCredentialsInput): Promise<boolean> {
+    return (await this.matching(input)) !== undefined;
+  }
+
+  private async matching({
     email,
     password,
-  }: ParentCredentialsInput): Promise<ParentAccount> {
+  }: ParentCredentialsInput): Promise<ParentAccount | undefined> {
     const parent = this.database.connection
       .prepare(
         `
@@ -81,9 +127,6 @@ export class ParentCredentials {
       .get(email) as ParentCredentialsRow | undefined;
 
     const valid = await this.passwords.verify(password, parent?.password_hash);
-    if (!parent || !valid) {
-      throw new UnauthorizedException();
-    }
-    return { id: parent.id, email: parent.email };
+    return parent && valid ? { id: parent.id, email: parent.email } : undefined;
   }
 }

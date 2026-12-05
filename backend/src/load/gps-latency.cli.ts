@@ -166,6 +166,7 @@ async function run({ port, settings }: LoadRun): Promise<boolean> {
   Object.assign(process.env, {
     CLMS_DB_PATH: join(directory, 'load.sqlite'),
     CLMS_ARDUINO_WEBHOOK_TOKEN: webhookToken,
+    CLMS_MFA_ENCRYPTION_KEY: randomBytes(32).toString('base64url'),
     CLMS_ARDUINO_WEBHOOK_DEVICE_ID: loadDeviceIds(settings.devices).join(','),
     [`${rateLimitPrefix}ANONYMOUS_REQUESTS`]: String(
       anonymousRequestLimit(settings.devices),

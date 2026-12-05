@@ -6,22 +6,31 @@ import {
   Module,
   Post,
   UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import {
   AuthenticationModule,
+  MfaService,
   Public,
   SignInService,
 } from '@nestjs/authentication';
 import { PARENT_AUTH_ROUTE } from '../configure-http.js';
 import { DatabaseModule } from '../database/sqlite-database.js';
-import { RateLimitSettingsModule } from '../rate-limits/rate-limit-settings.js';
+import {
+  RateLimitSettings,
+  RateLimitSettingsModule,
+} from '../rate-limits/rate-limit-settings.js';
 import {
   loginBody,
   ParentCredentials,
+  secondFactorBody,
+  type SecondFactorProof,
+  type SecondFactorRequired,
   registrationBody,
   type ParentAccount,
   type ParentCredentialsInput,
 } from './parent-credentials.js';
+import { PendingParent, PendingSignInGuard } from './pending-sign-in.js';
 import {
   ParentCookieProvider,
   SqliteParentSessionStore,
@@ -31,6 +40,9 @@ import {
   SignInAttempts,
   SignInFailureStore,
 } from './sign-in-attempts.js';
+import { parentAuthenticationOptions } from './parent-authentication-options.js';
+import { SqliteTwoStepStore } from './two-step-store.js';
+import { TwoStepVerificationController } from './two-step-verification.js';
 
 @Controller(PARENT_AUTH_ROUTE)
 class ParentAuthController {
@@ -38,6 +50,7 @@ class ParentAuthController {
     private readonly credentials: ParentCredentials,
     private readonly signIn: SignInService,
     private readonly attempts: SignInAttempts,
+    private readonly mfa: MfaService,
   ) {}
 
   @Public()
@@ -54,11 +67,34 @@ class ParentAuthController {
   async login(
     @Body({ schema: loginBody }) input: ParentCredentialsInput,
     @Ip() client: string,
-  ): Promise<ParentAccount> {
+  ): Promise<ParentAccount | SecondFactorRequired> {
     const attempt = this.attempts.reserve({ account: input.email, client });
     const parent = await this.credentials.verify(input);
+    if (await this.mfa.isEnrolled(parent.id)) {
+      attempt.passedPassword();
+      await this.signIn.signIn(parent.id, { method: 'password' });
+      return { secondFactorRequired: true };
+    }
     attempt.succeeded();
     await this.signIn.signIn(parent.id, { method: 'password' });
+    return parent;
+  }
+
+  @Public()
+  @UseGuards(PendingSignInGuard)
+  @Post('second-factor')
+  @HttpCode(200)
+  async secondFactor(
+    @PendingParent() parentId: string,
+    @Body({ schema: secondFactorBody }) proof: SecondFactorProof,
+    @Ip() client: string,
+  ): Promise<ParentAccount> {
+    const parent = this.credentials.account(parentId);
+    const attempt = this.attempts.reserve({ account: parent.email, client });
+    if (!(await this.signIn.completeMfa(proof))) {
+      throw new UnauthorizedException();
+    }
+    attempt.succeeded();
     return parent;
   }
 
@@ -75,20 +111,19 @@ class ParentAuthController {
   imports: [
     DatabaseModule,
     RateLimitSettingsModule,
-    AuthenticationModule.forRoot({
-      session: {
-        cookieName: '__Host-clms-session',
-        absoluteTtl: '8h',
-        idleTtl: 0,
-        cookie: { secure: true, sameSite: 'lax', path: '/' },
-      },
+    AuthenticationModule.forRootAsync({
+      imports: [RateLimitSettingsModule],
+      inject: [RateLimitSettings],
+      useFactory: parentAuthenticationOptions,
     }),
   ],
-  controllers: [ParentAuthController],
+  controllers: [ParentAuthController, TwoStepVerificationController],
   providers: [
     ParentCredentials,
     ParentCookieProvider,
+    PendingSignInGuard,
     SqliteParentSessionStore,
+    SqliteTwoStepStore,
     SignInAttempts,
     { provide: SignInFailureStore, useClass: InMemorySignInFailureStore },
   ],

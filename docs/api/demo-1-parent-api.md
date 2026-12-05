@@ -22,7 +22,12 @@ Send bodies as `application/json`. Replace the angle-bracketed placeholders with
 | Request | Body | Success response |
 | --- | --- | --- |
 | `POST /auth/register` | `{"email":"parent-a@example.test","password":"<demo-password>"}` | `201` with `{"id":"<parent-id>","email":"parent-a@example.test"}` |
-| `POST /auth/login` | Same fields as registration | `200` with the same account fields. Sets the `__Host-clms-session` cookie. |
+| `POST /auth/login` | Same fields as registration | `200` with the same account fields. Sets the `__Host-clms-session` cookie. For a parent with two-step verification on, `200` with `{"secondFactorRequired":true}` and a cookie that only `POST /auth/second-factor` accepts, for ten minutes. |
+| `POST /auth/second-factor` | `{"code":"123456"}` or `{"recoveryCode":"<recovery-code>"}` | `200` with the account fields and a new signed-in cookie. `401` for a wrong or used code, or without a pending sign-in. |
+| `GET /auth/two-step` | Empty | `200` with `{"enabled":false}` or `{"enabled":true,"recoveryCodesLeft":10}`. |
+| `POST /auth/two-step/enrollment` | Empty | `200` with `{"secret":"<base32-key>","uri":"otpauth://totp/CLMS:…"}`. Draw the QR code from `uri` in the browser. `409` when already on. |
+| `POST /auth/two-step/confirmation` | `{"code":"123456"}` | `200` with `{"recoveryCodes":[…]}`, ten codes shown only in this response. Signs out the parent's other browsers. `400` for a wrong code or when no setup is in progress, `409` when already on. |
+| `DELETE /auth/two-step` | `{"password":"<password>","code":"123456"}` or `{"password":"<password>","recoveryCode":"<recovery-code>"}` | `204`. `400` for a wrong password or code, `409` when already off, `429` after too many failed attempts. |
 | `POST /auth/logout` | Empty | `204` with an empty body. Revokes the current session and clears the cookie. |
 | `GET /children` | Empty | `200` with an array such as `[{"id":"<child-id>","displayName":"Demo Child A"}]`, or `[]` when the parent has no profiles. Profiles are sorted by display name, ignoring ASCII letter case, then by ID. |
 | `POST /children` | `{"displayName":"Minh Anh"}` | `201` with `{"id":"<child-id>","displayName":"Minh Anh"}`, a new profile owned by the signed-in parent. |
@@ -90,11 +95,11 @@ Responses use `Cache-Control: no-store` and omit credentials from JSON bodies. T
 | Status | Meaning |
 | --- | --- |
 | `400` | The supplied JSON, fields, or geofence geometry are invalid, or the code is unavailable for this profile. |
-| `401` | Login credentials are invalid, or a protected request has no valid session. |
+| `401` | Login credentials or a second-factor code are invalid, or a protected request has no valid session. A sign-in waiting for its second factor is not a valid session. |
 | `403` | The backend refused a cross-origin write. |
 | `404` | The profile ID is unknown to the authenticated parent. A profile owned by another parent returns this same response. |
 | `409` | The email is already registered, a valid code conflicts with an existing pairing, monitoring requires a saved geofence, or browser notifications are unavailable. |
-| `429` | Too many failed sign-ins for the account or client, or too many requests from the parent or anonymous client. Wait the whole seconds in `Retry-After`. The body is `{"statusCode":429,"message":"Too Many Requests"}`. See the [SCRUM-25 limits](../specs/scrum-25-rate-limits.md#implementation-decisions). |
+| `429` | Too many failed sign-ins, second-factor codes, or turn-off attempts for the account or client, or too many requests from the parent or anonymous client. Wait the whole seconds in `Retry-After`. The body is `{"statusCode":429,"message":"Too Many Requests"}`. See the [SCRUM-25 limits](../specs/scrum-25-rate-limits.md#implementation-decisions). |
 
 ## Read audit records
 

@@ -14,6 +14,8 @@ type SessionRow = {
   created_at: number;
   expires_at: number;
   last_active_at: number;
+  mfa: 'pending' | 'verified' | null;
+  metadata: string | null;
 };
 
 function readSession(row: SessionRow): SessionRecord {
@@ -23,6 +25,10 @@ function readSession(row: SessionRow): SessionRecord {
     createdAt: new Date(row.created_at),
     expiresAt: new Date(row.expires_at),
     lastActiveAt: new Date(row.last_active_at),
+    ...(row.mfa === null ? {} : { mfa: row.mfa }),
+    ...(row.metadata === null
+      ? {}
+      : { metadata: JSON.parse(row.metadata) as Record<string, unknown> }),
   };
 }
 
@@ -55,8 +61,8 @@ export class SqliteParentSessionStore implements SessionStore {
       connection
         .prepare(
           `
-        INSERT INTO parent_sessions (id, parent_id, created_at, expires_at, last_active_at)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO parent_sessions (id, parent_id, created_at, expires_at, last_active_at, mfa, metadata)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       `,
         )
         .run(
@@ -65,6 +71,10 @@ export class SqliteParentSessionStore implements SessionStore {
           session.createdAt.getTime(),
           session.expiresAt.getTime(),
           session.lastActiveAt.getTime(),
+          session.mfa ?? null,
+          session.metadata === undefined
+            ? null
+            : JSON.stringify(session.metadata),
         );
     });
   }

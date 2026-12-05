@@ -12,6 +12,7 @@ export interface SignInAttemptKeys {
 
 export interface ReservedSignIn {
   succeeded(): void;
+  passedPassword(): void;
 }
 
 export abstract class SignInFailureStore {
@@ -84,6 +85,9 @@ export class SignInAttempts {
     return {
       succeeded: () => {
         this.store.discard(accountKey);
+        this.store.discard(clientKey, now);
+      },
+      passedPassword: () => {
         this.store.discard(clientKey, now);
       },
     };
