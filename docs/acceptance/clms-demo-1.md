@@ -336,6 +336,8 @@ Verified locally on Node.js 22 with isolated SQLite files and a scripted `PushSe
 | Pass | Restart recovery | After the backend closed with a delivery waiting and a new backend opened the same database file, the delivery was sent at its scheduled time, or on the first run if it was already due. The alert keeps one notification and one delivery, and the resent push carried the same topic. |
 | Pass | Non-blocking sending | A report that opened an alert returned `204` while the push service had not answered. |
 | Pass | Shutdown | A send still waiting for the push service when the backend began shutting down finished 200 ms later and was recorded `SENT` before the database closed. |
+| Pass | REL-1 and REL-2 regression | `npm run test:reliability` with seed 3973307809 over 10,000 cases: REL-1 10000/10000 and REL-2 4770/4770, both 100% against the 99.9% target, with no mismatches or false alerts. |
+| Pending | GPS latency regression | `npm run load:gps-latency` is waiting for the SCRUM-31 readiness fix on `main`, then runs on the rebased branch. |
 | Pass | Upgrade | A schema version 9 database upgraded to version 10. `SENT` and `FAILED` rows kept their status with one attempt, and a `PENDING` row was sent on the first run. |
 
 The worker covers every row in `notification_deliveries`, so SCRUM-23 GPS-loss warnings join it when they record deliveries there, as the [SCRUM-24 spec](../specs/scrum-24-notification-retry.md#gps-loss-warnings) describes. There is no manual real-delivery check; SCRUM-22 verified delivery through Firebase Cloud Messaging. [SCRUM-24](https://clms-ase.atlassian.net/browse/SCRUM-24) tracks acceptance.
