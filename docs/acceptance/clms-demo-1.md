@@ -281,13 +281,13 @@ CLMS pins frontend `daa57496842c82ffd8afcde78e78d5bb772edad4`, the merge of PR #
 
 ## SCRUM-31 service health
 
-Verified locally on Node.js 22.23.2 with isolated SQLite files. Backend lint, typecheck, 57 unit tests, 129 HTTP E2E tests, and build passed. The E2E run included [6 health tests](../../backend/test/service-health.e2e-spec.ts), and each failed before its implementation. Removing the placeholder route removed its unit and E2E tests. A compiled-API smoke test used port 3110.
+Verified locally on Node.js 22.23.2 with isolated SQLite files. Backend lint, typecheck, 57 unit tests, 130 HTTP E2E tests, and build passed. The E2E run included [7 health tests](../../backend/test/service-health.e2e-spec.ts). Each behavior test failed before its implementation. The parent-limit test passes without the parent skip because public routes do not resolve the session, so it guards against a change there. Removing the placeholder route removed its unit and E2E tests. A compiled-API smoke test used port 3110.
 
 | Status | Check | Observed result |
 | --- | --- | --- |
 | Pass | Healthy service | `GET /health` returned `200`, exactly `{"status":"ok"}`, and `Cache-Control: no-store`, both anonymously and with a parent session. The removed `GET /` returned `404`. |
-| Pass | Unusable database | With the SQLite connection closed, and separately with a newer schema version, `GET /health` returned `503` with exactly `{"statusCode":503,"message":"Service Unavailable"}` and `no-store`. Neither body named the database, its path, or the schema version. |
-| Pass | Request limits | With the anonymous limit lowered to two, five health checks returned `200`. Register and login then used the two anonymous requests, and the next login returned `429`. |
+| Pass | Unusable database | With the SQLite connection closed, and separately with a newer schema version, `GET /health` returned `503` with only `statusCode` `503` and `message` `Service Unavailable` in the body, and `no-store`. Neither body named the database, its path, or the schema version. |
+| Pass | Request limits | With the anonymous limit lowered to two, five health checks returned `200`. Register and login then used the two anonymous requests, and the next login returned `429`. With the parent limit lowered to two, a signed-in parent's five health checks left two `/children` reads at `200` and the third at `429`. |
 | Pass | Compiled API smoke test | The compiled API returned `200` with `{"status":"ok"}` and `no-store` on `/health`, and `404` on `/`. |
 | Pending | Tunnel exposure | During the next live webhook run, check that `/health` through the tunnel returns `404`, as in step 7 of the [webhook runbook](../integrations/arduino-gps-webhook.md#run-the-live-demo-receiver-on-windows). The Caddyfile is unchanged and still matches only the webhook path. |
 

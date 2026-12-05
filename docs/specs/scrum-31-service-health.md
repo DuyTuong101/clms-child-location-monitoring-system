@@ -48,7 +48,8 @@ The Demo 1 traceability records the scope decisions. Monthly availability measur
 - Read `PRAGMA user_version` on the backend's existing SQLite connection. The service is healthy when the read succeeds and the value equals the number of migrations this backend ships.
 - An exception from the read, such as a closed connection, or a different version answers `503`. Log one line naming the failure kind, never the database path or the error message.
 - The check never writes and never takes `BEGIN IMMEDIATE`. A write probe would wait up to the five-second busy timeout under load and turn the health check into lock contention.
-- The health service sits beside the database module and has a small interface: it reports healthy or unhealthy. No other module depends on it.
+- The database provider reports its own health as usable, unreadable, or an unexpected schema, so the migration count stays inside it. The health module is the only caller.
+- Closing the database at shutdown skips a connection that is already closed, so a test can close it to simulate an unreadable database.
 
 ### Library
 
@@ -56,7 +57,7 @@ Build the route by hand instead of using `@nestjs/terminus`. Terminus has no ind
 
 ### Rate limits
 
-The health route skips every [SCRUM-25 request limit](scrum-25-rate-limits.md#request-rate-limits). Without the skip, it falls into the anonymous bucket, which on loopback is one bucket shared with register and login. A monitor would then consume sign-in capacity, and an exhausted bucket would make health answer `429`. Skipping is safe:
+The health route skips every [SCRUM-25 request limit](scrum-25-rate-limits.md#request-rate-limits) through one decorator that the rate-limits module derives from its throttler names, so a new limit is skipped too. Without the skip, it falls into the anonymous bucket, which on loopback is one bucket shared with register and login. A monitor would then consume sign-in capacity, and an exhausted bucket would make health answer `429`. Skipping is safe:
 
 - Caddy forwards only the webhook path.
 - The website's Vite proxy forwards only `/auth` and `/children`.
@@ -86,7 +87,7 @@ Observe red before green for each slice. A good test drives the backend over HTT
 | --- | --- |
 | 1. Healthy | `GET /health` answers `200`, `{"status":"ok"}` exactly, and `Cache-Control: no-store`, both anonymously and with a valid parent session. The removed `GET /` answers `404`. |
 | 2. Unhealthy | After the database connection is closed, `GET /health` answers `503` with exactly the generic body and `no-store`. A database whose schema version is newer than the backend's also answers `503`. Neither body contains the database path or the error text. |
-| 3. Unthrottled | With `CLMS_RATE_LIMIT_ANONYMOUS_REQUESTS` lowered to 2, five health requests all answer `200`, and a following anonymous login still gets its normal response rather than `429`. |
+| 3. Unthrottled | With `CLMS_RATE_LIMIT_ANONYMOUS_REQUESTS` lowered to 2, five health requests all answer `200`, and a following anonymous login still gets its normal response rather than `429`. With `CLMS_RATE_LIMIT_PARENT_REQUESTS` lowered to 2, a signed-in parent's five health requests leave both parent API requests within the limit. |
 
 After all slices are green, run the backend lint, typecheck, unit tests, HTTP E2E tests, and build. Review against repository standards and this spec, fix findings, and rerun affected checks. Then update the backend README, the webhook runbook step 7, the Demo 1 traceability rows, and a new SCRUM-31 section of the [acceptance checklist](../acceptance/clms-demo-1.md), and set this spec's status to `implemented`.
 
@@ -101,4 +102,5 @@ After all slices are green, run the backend lint, typecheck, unit tests, HTTP E2
 ## Further Notes
 
 - The health route is the first unauthenticated route outside the parent API and the webhook, so the API exception filter passes its errors through unchanged. The route throws a `503` exception without a message, so the body is always the generic one and no error text can reach it.
+- Public routes do not resolve the parent session, so a signed-in parent's health checks are anonymous to the throttler. The parent-limit test therefore guards against a change in that behaviour rather than failing on the current code.
 - The Nest testing logger drops warnings, so the failure log line is visible only in a running backend.
