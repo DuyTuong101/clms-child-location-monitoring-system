@@ -17,6 +17,7 @@ import {
   type PushMessage,
 } from '../src/notifications/push-sender.js';
 import { readSessionCookie } from './parent-session-cookie.js';
+import { removeTwoStepVerification } from './schema-downgrades.js';
 
 const parentA = {
   email: 'parent-a@example.test',
@@ -700,11 +701,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
     app = undefined;
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      downgraded.exec(`DROP TABLE parent_second_factor_failures;
-                       DROP TABLE parent_recovery_codes;
-                       DROP TABLE parent_authenticators;
-                       ALTER TABLE parent_sessions DROP COLUMN mfa;
-                       ALTER TABLE parent_sessions DROP COLUMN metadata;
+      downgraded.exec(`${removeTwoStepVerification}
                        DROP TABLE notification_deliveries;
                        DROP TABLE alert_notifications;
                        DROP TABLE push_subscriptions;

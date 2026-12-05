@@ -40,7 +40,7 @@ import {
   SignInAttempts,
   SignInFailureStore,
 } from './sign-in-attempts.js';
-import { parentAuthenticationOptions } from './two-step-settings.js';
+import { parentAuthenticationOptions } from './parent-authentication-options.js';
 import { SqliteTwoStepStore } from './two-step-store.js';
 import { TwoStepVerificationController } from './two-step-verification.js';
 

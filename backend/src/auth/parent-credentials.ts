@@ -102,10 +102,22 @@ export class ParentCredentials {
     return { id: parent.id, email: parent.email };
   }
 
-  async verify({
+  async verify(input: ParentCredentialsInput): Promise<ParentAccount> {
+    const parent = await this.matching(input);
+    if (!parent) {
+      throw new UnauthorizedException();
+    }
+    return parent;
+  }
+
+  async matches(input: ParentCredentialsInput): Promise<boolean> {
+    return (await this.matching(input)) !== undefined;
+  }
+
+  private async matching({
     email,
     password,
-  }: ParentCredentialsInput): Promise<ParentAccount> {
+  }: ParentCredentialsInput): Promise<ParentAccount | undefined> {
     const parent = this.database.connection
       .prepare(
         `
@@ -115,9 +127,6 @@ export class ParentCredentials {
       .get(email) as ParentCredentialsRow | undefined;
 
     const valid = await this.passwords.verify(password, parent?.password_hash);
-    if (!parent || !valid) {
-      throw new UnauthorizedException();
-    }
-    return { id: parent.id, email: parent.email };
+    return parent && valid ? { id: parent.id, email: parent.email } : undefined;
   }
 }

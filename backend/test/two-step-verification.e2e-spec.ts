@@ -11,6 +11,7 @@ import { configureHttp } from '../src/configure-http.js';
 import { SqliteDatabase } from '../src/database/sqlite-database.js';
 import { readSessionCookie } from './parent-session-cookie.js';
 import { base32Bytes, totp } from './totp.js';
+import { removeTwoStepVerification } from './schema-downgrades.js';
 
 const keyVariable = 'CLMS_MFA_ENCRYPTION_KEY';
 const start = Date.parse('2026-01-01T00:00:00.000Z');
@@ -337,11 +338,7 @@ describe('Two-step verification (e2e)', () => {
     app = undefined;
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      downgraded.exec(`DROP TABLE parent_second_factor_failures;
-                       DROP TABLE parent_recovery_codes;
-                       DROP TABLE parent_authenticators;
-                       ALTER TABLE parent_sessions DROP COLUMN mfa;
-                       ALTER TABLE parent_sessions DROP COLUMN metadata;
+      downgraded.exec(`${removeTwoStepVerification}
                        PRAGMA user_version = 9;`);
     } finally {
       downgraded.close();
