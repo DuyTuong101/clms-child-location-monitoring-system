@@ -278,3 +278,17 @@ Verified CLMS-FE revision `9b86040dc557b904c98dc65e299e58fdfae4b25a`, rebased on
 | Pending | Integrated verification | Run Backend CI on the merged revision. |
 
 CLMS pins frontend `daa57496842c82ffd8afcde78e78d5bb772edad4`, the merge of PR #18, whose tree matches the verified revision. See the [SCRUM-21 spec](../specs/scrum-21-create-child-profile.md) for scope and decisions. [SCRUM-21](https://clms-ase.atlassian.net/browse/SCRUM-21) tracks acceptance.
+
+## SCRUM-31 service health
+
+Verified locally on Node.js 22.23.2 with isolated SQLite files. Backend lint, typecheck, 57 unit tests, 129 HTTP E2E tests, and build passed. The E2E run included [6 health tests](../../backend/test/service-health.e2e-spec.ts), and each failed before its implementation. Removing the placeholder route removed its unit and E2E tests. A compiled-API smoke test used port 3110.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Healthy service | `GET /health` returned `200`, exactly `{"status":"ok"}`, and `Cache-Control: no-store`, both anonymously and with a parent session. The removed `GET /` returned `404`. |
+| Pass | Unusable database | With the SQLite connection closed, and separately with a newer schema version, `GET /health` returned `503` with exactly `{"statusCode":503,"message":"Service Unavailable"}` and `no-store`. Neither body named the database, its path, or the schema version. |
+| Pass | Request limits | With the anonymous limit lowered to two, five health checks returned `200`. Register and login then used the two anonymous requests, and the next login returned `429`. |
+| Pass | Compiled API smoke test | The compiled API returned `200` with `{"status":"ok"}` and `no-store` on `/health`, and `404` on `/`. |
+| Pending | Tunnel exposure | During the next live webhook run, check that `/health` through the tunnel returns `404`, as in step 7 of the [webhook runbook](../integrations/arduino-gps-webhook.md#run-the-live-demo-receiver-on-windows). The Caddyfile is unchanged and still matches only the webhook path. |
+
+See the [SCRUM-31 spec](../specs/scrum-31-service-health.md) for the availability and SR2(e) scope decisions. [SCRUM-31](https://clms-ase.atlassian.net/browse/SCRUM-31) tracks acceptance.

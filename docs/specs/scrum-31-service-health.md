@@ -1,6 +1,6 @@
 # SCRUM-31 service health and availability scope
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 
@@ -100,4 +100,5 @@ After all slices are green, run the backend lint, typecheck, unit tests, HTTP E2
 
 ## Further Notes
 
-- The health route is the first unauthenticated route outside the parent API and the webhook. The API exception filter keeps rewriting errors on those two prefixes. The health route builds its own `503` body, so no framework error text can reach the response.
+- The health route is the first unauthenticated route outside the parent API and the webhook, so the API exception filter passes its errors through unchanged. The route throws a `503` exception without a message, so the body is always the generic one and no error text can reach it.
+- The Nest testing logger drops warnings, so the failure log line is visible only in a running backend.
