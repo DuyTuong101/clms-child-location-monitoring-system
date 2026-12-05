@@ -222,3 +222,26 @@ Rerun the measurement from `backend/` with `CLMS_RELIABILITY_SEED=4147280819 npm
 | Pass | Harness errors | A rejected geofence save stopped the run with the case number and status. The first full attempt stopped at case 4,800 when the parent session expired. The harness now signs in again every 600 cases. |
 
 The frozen test clock keeps the 100 ms checker budget from tripping, so the run does not measure timeouts. See the [SCRUM-28 spec](../specs/scrum-28-reliability-harness.md) for test conditions and scope. [SCRUM-28](https://clms-ase.atlassian.net/browse/SCRUM-28) tracks acceptance.
+
+## SCRUM-29 GPS-to-result latency under load
+
+Recorded before the measured run. See the [SCRUM-29 spec](../specs/scrum-29-gps-latency-load.md) for the full decisions.
+
+- **Start:** the load generator sends a GPS report to the webhook.
+- **End:** the load generator receives `204`. The report's position, **geofence result**, and any out-of-area alert are stored in the same transaction, so the result is readable. After the run, each owner's location and geofence reads must match the newest accepted report.
+- **Excluded:** Arduino Cloud, Apps Script, the tunnel, Caddy, and the website's two-second poll interval.
+- **Load:** 100 paired devices with monitoring on, one report per second each, 10 s warm-up and 60 s measured. Half use a circular geofence and half a four-point geofence. Each device alternates inside and outside every 10 reports. Each parent polls location and geofence every 2 s.
+- **Target:** GPS-to-result p95 under one second with no errors.
+
+Measured on 2026-12-05 with `npm run load:gps-latency` on Windows 11, Node.js 22.23.2, and an Intel Core i9-14900HX with 32 logical CPUs. The backend ran as a separate process on port 3106 with a temporary SQLite file. All rate limits kept their defaults except `CLMS_RATE_LIMIT_ANONYMOUS_REQUESTS=1000` for setup. Backend lint, typecheck, 15 unit tests, 126 HTTP E2E tests, and build passed. Each new HTTP case failed before its implementation. The error-counting case passed on its first run, and a mutation that dropped status counting made it fail.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Fail, fixed | 100 devices, rollback journal | Two runs gave GPS-to-result p50 2,256 and 2,735 ms, p95 2,820 and 2,915 ms, p99 3,703 and 3,100 ms, and maximum 4,989 and 5,007 ms. Parent reads had a p95 near 2.9 s. Up to 140 reports arrived more than five seconds old and answered `400`, and up to 1,172 requests timed out. Every commit flushed the rollback journal, so about 200 commits per second saturated the backend. With 25, 50, and 75 devices, p95 stayed under 30 ms with no errors. |
+| Pass | 100 devices, write-ahead logging | Two runs each measured 6,000 reports. GPS-to-result latency was p50 6.7 and 6.6 ms, p95 19.7 and 19.8 ms, p99 21.3 ms in both, and maximum 27.9 and 26.2 ms. Each run measured 6,000 parent reads with p95 19.4 and 19.5 ms and maximum 23.9 and 28.1 ms. No request failed and no `429` occurred. All 100 owners read the newest accepted report and the matching `INSIDE` or `OUTSIDE` result and alert. The command exited with code 0. An earlier run that stamped reports with the send time had one report in 7,000 rejected as future-dated by a few milliseconds. Reports now carry a Cloud update time 100 ms before sending. |
+| Pass | Readers and ingestion | While another connection held an open read transaction, a report answered `204` and its owner read the new position. |
+| Pass | Webhook device list | Two comma-separated devices with surrounding spaces and an empty entry each reported successfully. An unlisted paired device received `403` and its position stayed intact. A list with no usable entries kept the receiver answering `404`. |
+| Pass | SCRUM-28 reliability command | With write-ahead logging, `npm run test:reliability` ran fast enough to exhaust the 16,384 Windows ephemeral ports and failed with `EADDRINUSE`, because supertest started a listener for every request. The harness now listens once and reuses connections. A full run then passed REL-1 with 10,000 of 10,000 and REL-2 with 4,735 of 4,735. |
+| Pending | Integrated verification | Run Backend CI on the merged revision. |
+
+The figures cover CLMS only. Arduino Cloud, Apps Script, the tunnel, and Caddy add their own delay before a report reaches the backend. [SCRUM-29](https://clms-ase.atlassian.net/browse/SCRUM-29) tracks acceptance.

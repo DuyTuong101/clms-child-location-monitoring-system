@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { request as sendHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -342,6 +343,71 @@ describe('Arduino GPS and paired location (e2e)', () => {
       .send(fixture)
       .expect(404, notFound);
     await readLocation().expect(200, empty);
+  });
+
+  it('accepts reports from every listed device and refuses unlisted devices', async () => {
+    const otherDevice = { deviceId: 'other-device', thingId: 'other-thing' };
+    const otherReport = (eventId: string, updatedAt: string) => ({
+      ...reportAt(eventId, updatedAt),
+      device_id: otherDevice.deviceId,
+      thing_id: otherDevice.thingId,
+    });
+    vi.stubEnv(
+      'CLMS_ARDUINO_WEBHOOK_DEVICE_ID',
+      ` ${demoDevice.deviceId} ,, ${otherDevice.deviceId} ,`,
+    );
+    await app.close();
+    await startApp();
+    const cookieB = await signIn(parentB);
+    await pair();
+    await pair(childB, cookieB, otherDevice);
+
+    await sendReport().expect(204, '');
+    await sendReport(
+      otherReport('other-first', firstPosition.updatedAt),
+    ).expect(204, '');
+    await readLocation().expect(200, freshLocation(firstPosition));
+    const otherLocation = {
+      childId: childB,
+      location: { ...secondPosition, updatedAt: firstPosition.updatedAt },
+      locationStatus: 'FRESH',
+    };
+    await readLocation(childB, cookieB).expect(200, otherLocation);
+
+    vi.stubEnv('CLMS_ARDUINO_WEBHOOK_DEVICE_ID', `${demoDevice.deviceId}, `);
+    await app.close();
+    await startApp();
+    cookieA = await signIn(parentA);
+    const otherCookie = await signIn(parentB);
+    vi.setSystemTime(new Date(secondPosition.updatedAt));
+    await sendReport(
+      otherReport('other-unlisted', secondPosition.updatedAt),
+    ).expect(403, { statusCode: 403, message: 'Forbidden' });
+    await readLocation(childB, otherCookie).expect(200, otherLocation);
+    await sendReport(
+      reportAt('demo-listed', secondPosition.updatedAt),
+    ).expect(204, '');
+
+    vi.stubEnv('CLMS_ARDUINO_WEBHOOK_DEVICE_ID', ' , ,');
+    await app.close();
+    await startApp();
+    await sendReport(
+      reportAt('no-devices', '2026-01-01T00:00:01.500Z'),
+    ).expect(404, { statusCode: 404, message: 'Not Found' });
+  });
+
+  it('accepts GPS while another connection is reading the database', async () => {
+    await pair();
+    const reader = new DatabaseSync(process.env.CLMS_DB_PATH!);
+    try {
+      reader.exec('BEGIN');
+      reader.prepare('SELECT count(*) FROM child_latest_locations').get();
+      await sendReport().expect(204, '');
+      reader.exec('COMMIT');
+    } finally {
+      reader.close();
+    }
+    await readLocation().expect(200, freshLocation(firstPosition));
   });
 
   it('requires a redeemed pairing with the approved device and Thing', async () => {

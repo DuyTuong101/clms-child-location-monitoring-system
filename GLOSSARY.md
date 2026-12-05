@@ -48,6 +48,10 @@ What CLMS currently knows while **monitoring** is on: `INSIDE`, `OUTSIDE`, or `U
 
 One independently designed way of deciding whether a position lies within a **geofence**. CLMS has two, and publishes `INSIDE` or `OUTSIDE` only when both answer in time and agree.
 
+**GPS-to-result latency**
+
+The time from a GPS report being sent to CLMS until CLMS confirms that the report's **geofence result** is stored and readable.
+
 **Checker disagreement**
 
 The two **geofence checkers** give different answers for the same position and **geofence**.
