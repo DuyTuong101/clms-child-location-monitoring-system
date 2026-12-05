@@ -7,10 +7,7 @@ import {
 } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
 import { SkipThrottle } from '@nestjs/throttler';
-import {
-  DatabaseModule,
-  SqliteDatabase,
-} from '../database/sqlite-database.js';
+import { DatabaseModule, SqliteDatabase } from '../database/sqlite-database.js';
 
 export const HEALTH_ROUTE = 'health';
 
