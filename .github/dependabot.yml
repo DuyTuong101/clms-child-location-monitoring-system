@@ -10,6 +10,10 @@ updates:
       prefix: chore
       include: scope
     groups:
+      backend-vitest:
+        patterns:
+          - vitest
+          - '@vitest/*'
       backend-minor-and-patch:
         update-types:
           - minor
