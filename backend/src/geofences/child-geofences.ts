@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { SqliteDatabase } from '../database/sqlite-database.js';
 import {
-  freshForMs,
+  remainingFreshMs,
   type GpsPosition,
   isUsableGpsTime,
   reportedPosition,
@@ -146,7 +146,7 @@ function currentResult(
   const remaining =
     positionUpdatedAt === null
       ? null
-      : freshForMs(positionUpdatedAt, Date.now());
+      : remainingFreshMs(positionUpdatedAt, Date.now());
   if (remaining === null) {
     return { result: 'UNKNOWN', freshForMs: null };
   }
@@ -215,7 +215,7 @@ export class ChildGeofences {
 
     const geofence = row.type === null ? null : toGeofence(row);
     const monitoringEnabled = row.result !== null;
-    const { result, freshForMs: resultFreshForMs } = currentResult(
+    const { result, freshForMs } = currentResult(
       row.result,
       row.positionUpdatedAt,
     );
@@ -249,7 +249,7 @@ export class ChildGeofences {
       geofence,
       monitoringEnabled,
       result,
-      freshForMs: resultFreshForMs,
+      freshForMs,
       activeAlert,
       monitoringWarning,
     };

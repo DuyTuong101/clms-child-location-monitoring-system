@@ -27,7 +27,7 @@ import {
 import { gpsJumpSpeed } from './gps-jump.js';
 import {
   type GpsPosition,
-  freshForMs,
+  remainingFreshMs,
   isUsableGpsTime,
   reportedPosition,
 } from './gps-position.js';
@@ -164,7 +164,7 @@ class ChildLocations {
     }
     const location = reportedPosition({ lat, lon, updatedAt });
     const remaining =
-      afterGpsJump === 0 ? freshForMs(updatedAt, Date.now()) : null;
+      afterGpsJump === 0 ? remainingFreshMs(updatedAt, Date.now()) : null;
     return remaining === null
       ? {
           childId: owner.childId,

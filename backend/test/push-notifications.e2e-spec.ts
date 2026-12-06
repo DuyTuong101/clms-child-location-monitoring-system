@@ -968,6 +968,8 @@ describe('Out-of-area browser notifications (e2e)', () => {
       await readAlerts().expect(200, [{ ...openAlert, freshForMs: 5001 }]);
       await readAlerts(cookieB).expect(200, []);
 
+      vi.setSystemTime(start + 5999);
+      await readAlerts().expect(200, [{ ...openAlert, freshForMs: 2 }]);
       vi.setSystemTime(start + 6000);
       await readAlerts().expect(200, [{ ...openAlert, freshForMs: 1 }]);
       vi.setSystemTime(start + 7000);

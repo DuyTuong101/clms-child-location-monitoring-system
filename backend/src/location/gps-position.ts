@@ -14,7 +14,10 @@ export function isUsableGpsTime(updatedAt: number, now: number): boolean {
   return age >= 0 && age <= maxGpsAge;
 }
 
-export function freshForMs(updatedAt: number, now: number): number | null {
+export function remainingFreshMs(
+  updatedAt: number,
+  now: number,
+): number | null {
   return isUsableGpsTime(updatedAt, now)
     ? maxGpsAge + 1 - (now - updatedAt)
     : null;
