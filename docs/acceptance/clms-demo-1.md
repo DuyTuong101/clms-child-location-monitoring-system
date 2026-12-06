@@ -393,7 +393,7 @@ Verified locally on Node.js 22.23.2 and npm 11.17.0 on `main` `de8044b`. Backend
 | Pass | Gate fails on high | In a scratch project outside the repository with production dependency `lodash@4.17.20`, the command reported one high advisory and exited `1`. |
 | Pass | Gate passes below high | With only `micromatch@4.0.5`, one moderate advisory, the command listed it and exited `0`. With `lodash@4.17.20` as a development dependency, it reported no vulnerabilities and exited `0`. |
 | Pass | Backend production audit | From `backend/`, the command reported `found 0 vulnerabilities` and exited `0`, both without `node_modules` and after `npm ci`. |
-| Pending | CI check | The “Audit production dependencies” check on the SCRUM-37 pull request. |
+| Pass | CI check | On [PR #32](https://github.com/DuyTuong101/clms-child-location-monitoring-system/pull/32), the “Audit production dependencies” check ran the same command on GitHub Actions, reported `found 0 vulnerabilities`, and passed in 7 s. |
 | Accepted | Development dependency findings | The full `npm audit` reports seven findings, all in development tooling outside the gate: high `minimatch` through `@nestjs/cli`; high `tmp` and `undici`, moderate `@nestjs/mau`, and low `external-editor` and `inquirer`, all through `@nestjs/mau`. The running backend does not load them. The lockfile is unchanged, and Dependabot proposes their updates. |
 | Pending | Dependabot pull requests | Dependabot reads its configuration from the default branch, so the first weekly update pull requests for backend npm packages and GitHub Actions appear after merge. |
 | Pending | Weekly audit | Scheduled workflows run only from the default branch, so the first Monday run happens after merge. |

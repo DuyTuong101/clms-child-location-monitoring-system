@@ -1,6 +1,6 @@
 # SCRUM-37 backend dependency audit
 
-**Status** `approved`
+**Status** `implemented`
 
 ## Problem Statement
 
