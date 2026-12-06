@@ -171,6 +171,7 @@ export class ChildPairingController {
 
   @Delete(':id/pairing')
   @HttpCode(204)
+  @Audited('PAIRING_UNPAIR')
   unpair(
     @CurrentUser('id') parentId: string,
     @Param('id') profileId: string,

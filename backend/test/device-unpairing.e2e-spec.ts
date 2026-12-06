@@ -1,11 +1,13 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import { readAuditRecords } from '../src/audit/audit-records.js';
 import { issuePairingCode } from '../src/children/pairing-codes.js';
 import { seedDemoChildren } from '../src/children/seed-demo-children.js';
 import { configureHttp } from '../src/configure-http.js';
@@ -76,6 +78,15 @@ describe('Device unpairing and replacement (e2e)', () => {
 
   function client() {
     return request(app.getHttpServer());
+  }
+
+  async function startApp() {
+    const module = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = module.createNestApplication();
+    configureHttp(app);
+    await app.init();
   }
 
   async function signIn(parent: typeof parentA): Promise<string> {
@@ -182,12 +193,7 @@ describe('Device unpairing and replacement (e2e)', () => {
       `${oldDevice.deviceId},${newDevice.deviceId}`,
     );
     vi.setSystemTime(start);
-    const module = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = module.createNestApplication();
-    configureHttp(app);
-    await app.init();
+    await startApp();
 
     await client().post('/auth/register').send(parentA).expect(201);
     await client().post('/auth/register').send(parentB).expect(201);
@@ -392,6 +398,102 @@ describe('Device unpairing and replacement (e2e)', () => {
       await unpair(oldDevice.deviceId).expect(204);
       await unpair(newDevice.deviceId).expect(204);
       expect(await snapshot()).toEqual(after);
+    });
+  });
+
+  describe('audit records', () => {
+    let parentAId: string;
+
+    function unpairRecords() {
+      return readAuditRecords(app.get(SqliteDatabase)).filter(
+        ({ action }) => action === 'PAIRING_UNPAIR',
+      );
+    }
+
+    function record(status: number, childId = childA, actor = parentAId) {
+      return {
+        id: expect.any(String),
+        occurredAt: new Date(start).toISOString(),
+        actorParentId: actor,
+        childId,
+        action: 'PAIRING_UNPAIR',
+        outcome:
+          status >= 500 ? 'FAILED' : status >= 400 ? 'REJECTED' : 'SUCCEEDED',
+        status,
+      };
+    }
+
+    beforeEach(() => {
+      parentAId = (
+        app.get(SqliteDatabase).connection
+          .prepare('SELECT id FROM parents WHERE email = ?')
+          .get(parentA.email) as { id: string }
+      ).id;
+    });
+
+    it('records each authenticated unpair attempt with its outcome', async () => {
+      const cookieB = await signIn(parentB);
+      const parentBId = (
+        app.get(SqliteDatabase).connection
+          .prepare('SELECT id FROM parents WHERE email = ?')
+          .get(parentB.email) as { id: string }
+      ).id;
+      await pair();
+      await unpair(newDevice.deviceId).expect(409);
+      await unpair(oldDevice.deviceId, childA, cookieB).expect(404);
+      await unpair(oldDevice.deviceId).expect(204);
+      await unpair(oldDevice.deviceId).expect(204);
+      await client()
+        .delete(`/children/${childA}/pairing`)
+        .send({ deviceId: oldDevice.deviceId })
+        .expect(401);
+
+      expect(unpairRecords()).toEqual([
+        record(409),
+        record(404, childA, parentBId),
+        record(204),
+        record(204),
+      ]);
+      const serialized = JSON.stringify(unpairRecords());
+      expect(serialized).not.toContain(oldDevice.deviceId);
+      expect(serialized).not.toContain(newDevice.deviceId);
+    });
+
+    it('keeps earlier audit records when upgrading from the previous schema', async () => {
+      await pair();
+      const before = readAuditRecords(app.get(SqliteDatabase));
+      expect(before).toHaveLength(1);
+      await app.close();
+      const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
+      try {
+        downgraded.exec(`
+          CREATE TABLE audit_records_previous (
+            id TEXT PRIMARY KEY NOT NULL,
+            occurred_at INTEGER NOT NULL,
+            actor_parent_id TEXT NOT NULL,
+            child_id TEXT NOT NULL CHECK (length(child_id) <= 200),
+            action TEXT NOT NULL CHECK (action IN ('GEOFENCE_SAVE', 'PAIRING_REDEEM', 'MONITORING_ENABLE', 'MONITORING_DISABLE', 'MONITORING_UPDATE')),
+            outcome TEXT NOT NULL CHECK (outcome IN ('SUCCEEDED', 'REJECTED', 'FAILED')),
+            status INTEGER NOT NULL CHECK (status BETWEEN 100 AND 599)
+          ) STRICT;
+          INSERT INTO audit_records_previous SELECT * FROM audit_records;
+          DROP TABLE audit_records;
+          ALTER TABLE audit_records_previous RENAME TO audit_records;
+          CREATE INDEX audit_records_by_time ON audit_records (occurred_at);
+          CREATE INDEX audit_records_by_child ON audit_records (child_id, occurred_at);
+          PRAGMA user_version = 13;`);
+      } finally {
+        downgraded.close();
+      }
+      await startApp();
+      cookieA = await signIn(parentA);
+
+      await unpair(oldDevice.deviceId).expect(204);
+
+      expect(readAuditRecords(app.get(SqliteDatabase))).toEqual([
+        ...before,
+        record(204),
+      ]);
     });
   });
 });

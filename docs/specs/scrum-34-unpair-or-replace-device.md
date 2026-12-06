@@ -65,7 +65,8 @@ All changes happen in one `BEGIN IMMEDIATE` transaction, so GPS ingestion sees e
 
 ### Audit
 
-- Each attempt that passes parent authentication creates an audit record with the action `PAIRING_UNPAIR`, using the existing interceptor and outcome rules of [SCRUM-26](scrum-26-audit-records.md). A new SQLite migration widens the action check on the audit table and keeps every existing record. The operator command prints the new action without other changes.
+- Each attempt that passes parent authentication creates an audit record with the action `PAIRING_UNPAIR`, using the existing interceptor and outcome rules of [SCRUM-26](scrum-26-audit-records.md). A new SQLite migration rebuilds the audit table only to widen its action check, keeping every existing record. The operator command prints the new action without other changes.
+- The coordinator session approved this change to the audit files, which SCRUM-38 owns, on these terms: SCRUM-34 adds only the action, the route decorator, and the widening migration, and leaves retention, denied-read auditing, and the operator command to SCRUM-38. If SCRUM-35 or SCRUM-38 merges first, this branch merges that work and renumbers its migration to come last. Whichever audit table rebuild runs second keeps every action value that is on `main` when it merges, so neither migration drops the other's actions.
 
 ### Website
 

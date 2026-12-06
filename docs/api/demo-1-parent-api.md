@@ -106,7 +106,7 @@ Responses use `Cache-Control: no-store` and omit credentials from JSON bodies. T
 
 ## Read audit records
 
-Geofence saves, monitoring updates, and pairing redemptions by a signed-in parent each create an [audit record](../specs/scrum-26-audit-records.md). No parent route returns audit records. From `backend/`, run `npm run build`, then `npm run demo:audit-log -- [--child <child-id>] [--limit <n>]` against the API's `CLMS_DB_PATH`. The command prints the newest matching records, 100 by default, oldest first, one JSON object per line:
+Geofence saves, monitoring updates, and pairing redemptions by a signed-in parent each create an [audit record](../specs/scrum-26-audit-records.md). Unpairing attempts create records with the action `PAIRING_UNPAIR`, as defined in [SCRUM-34](../specs/scrum-34-unpair-or-replace-device.md#audit). No parent route returns audit records. From `backend/`, run `npm run build`, then `npm run demo:audit-log -- [--child <child-id>] [--limit <n>]` against the API's `CLMS_DB_PATH`. The command prints the newest matching records, 100 by default, oldest first, one JSON object per line:
 
 ```json
 {"id":"<record-id>","occurredAt":"2026-01-01T00:00:00.000Z","actorParentId":"<parent-id>","childId":"<child-id>","action":"MONITORING_DISABLE","outcome":"REJECTED","status":404}

@@ -4,6 +4,7 @@ import type { SqliteDatabase } from '../database/sqlite-database.js';
 export type AuditAction =
   | 'GEOFENCE_SAVE'
   | 'PAIRING_REDEEM'
+  | 'PAIRING_UNPAIR'
   | 'MONITORING_ENABLE'
   | 'MONITORING_DISABLE'
   | 'MONITORING_UPDATE';
