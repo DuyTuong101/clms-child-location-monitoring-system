@@ -63,6 +63,32 @@ explains.
 npm run start:watchdog
 ```
 
+## Back up and restore the database
+
+Run both commands from `backend/` after `npm run build`, with the same
+`CLMS_DB_PATH` as the API and the watchdog. The
+[SCRUM-36 spec](../docs/specs/scrum-36-database-backup-restore.md#restore)
+describes what each step checks and what a restore loses.
+
+Back up while the API and the watchdog keep running. The backup goes to
+`.data/backups/clms-<UTC time>.sqlite` unless `--out` names another file. Copy
+it off the demo laptop. It is as sensitive as the database, so keep
+`CLMS_MFA_ENCRYPTION_KEY` separately.
+
+```bash
+npm run demo:backup-database -- --out <path>
+```
+
+To restore, stop the API and the watchdog first, because restore refuses while
+any process has the database open. Then start both again; every parent signs in
+again. The replaced database stays beside the restored one as
+`<database>.replaced-<UTC time>`. Then run `npm run demo:audit-prune`, because
+the backup may hold audit records past their retention.
+
+```bash
+npm run demo:restore-database -- --from <path>
+```
+
 ## Work on the backend
 
 - Run `npm run test:e2e` from `backend/` to check API behavior. See the [Backend CI workflow](../.github/workflows/backend-ci.yml) for the full check sequence.
@@ -70,3 +96,29 @@ npm run start:watchdog
 - To seed demo profiles or connect the website, use the [parent API handoff](../docs/api/demo-1-parent-api.md).
 - To measure GPS-to-result latency under load, run `npm run build`, then `npm run load:gps-latency`. The [SCRUM-29 spec](../docs/specs/scrum-29-gps-latency-load.md#command) describes the options and output.
 - To test real GPS on your own phone and backend, follow the [independent webhook setup](../docs/integrations/arduino-gps-webhook.md#run-the-live-demo-receiver-on-windows).
+
+## Audit dependencies
+
+The [Backend dependency audit workflow](../.github/workflows/backend-dependency-audit.yml)
+checks production dependencies against published advisories on every pull
+request, on every push to `main`, and every Monday. Run the same audit from
+`backend/` before you push a dependency change.
+
+```bash
+npm audit --omit=dev --audit-level=high --package-lock-only
+```
+
+It reads only `package-lock.json` and fails on a high or critical advisory.
+Moderate and low advisories are listed without failing. Development tools such
+as the Nest CLI are outside the check.
+
+When the audit fails, upgrade the affected package, or pin a fixed version of a
+transitive package with npm `overrides` in `package.json`. The audit has no
+allowlist, so it stays red until the fix lands. Explain any delay in the pull
+request or Jira issue that tracks the fix.
+
+Dependabot opens update pull requests every Monday for the backend npm packages
+and the GitHub Actions in the workflows, as configured in
+[`dependabot.yml`](../.github/dependabot.yml). Only a repository admin can turn
+on Dependabot alerts and Dependabot security updates, in the security section of
+the repository settings. See the [SCRUM-37 spec](../docs/specs/scrum-37-dependency-audit.md).

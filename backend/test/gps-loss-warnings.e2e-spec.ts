@@ -722,7 +722,7 @@ describe('GPS loss warnings (e2e)', () => {
 
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 14,
+      user_version: 15,
     });
     expect(
       database()

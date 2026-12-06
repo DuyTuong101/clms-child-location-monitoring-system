@@ -217,6 +217,21 @@ const migrations = [
   CREATE INDEX parent_second_factor_failures_by_parent ON parent_second_factor_failures (parent_id, failed_at);
   ALTER TABLE parent_sessions ADD COLUMN mfa TEXT CHECK (mfa IN ('pending', 'verified'));
   ALTER TABLE parent_sessions ADD COLUMN metadata TEXT;`,
+  `CREATE TABLE audit_records_v14 (
+    id TEXT PRIMARY KEY NOT NULL,
+    occurred_at INTEGER NOT NULL,
+    actor_parent_id TEXT NOT NULL,
+    child_id TEXT NOT NULL CHECK (length(child_id) <= 200),
+    action TEXT NOT NULL CHECK (action IN ('GEOFENCE_SAVE', 'PAIRING_REDEEM', 'MONITORING_ENABLE', 'MONITORING_DISABLE', 'MONITORING_UPDATE', 'PROFILE_READ', 'PAIRING_READ', 'LOCATION_READ', 'GEOFENCE_READ')),
+    outcome TEXT NOT NULL CHECK (outcome IN ('SUCCEEDED', 'REJECTED', 'FAILED')),
+    status INTEGER NOT NULL CHECK (status BETWEEN 100 AND 599)
+  ) STRICT;
+  INSERT INTO audit_records_v14 (id, occurred_at, actor_parent_id, child_id, action, outcome, status)
+    SELECT id, occurred_at, actor_parent_id, child_id, action, outcome, status FROM audit_records ORDER BY rowid;
+  DROP TABLE audit_records;
+  ALTER TABLE audit_records_v14 RENAME TO audit_records;
+  CREATE INDEX audit_records_by_time ON audit_records (occurred_at);
+  CREATE INDEX audit_records_by_child ON audit_records (child_id, occurred_at);`,
   `CREATE TABLE fallback_emails (
     alert_id TEXT UNIQUE REFERENCES alert_notifications (alert_id) ON DELETE CASCADE,
     warning_id TEXT UNIQUE REFERENCES monitoring_warnings (id) ON DELETE CASCADE,
@@ -246,10 +261,7 @@ export class SqliteDatabase implements OnModuleDestroy {
   readonly connection: DatabaseSync;
 
   constructor() {
-    const configuredPath =
-      process.env.CLMS_DB_PATH ?? '.data/clms-demo-1.sqlite';
-    const path =
-      configuredPath === ':memory:' ? configuredPath : resolve(configuredPath);
+    const path = configuredDatabasePath();
     if (path !== ':memory:') {
       mkdirSync(dirname(path), { recursive: true });
     }
@@ -320,3 +332,12 @@ export class SqliteDatabase implements OnModuleDestroy {
 
 @Module({ providers: [SqliteDatabase], exports: [SqliteDatabase] })
 export class DatabaseModule {}
+
+export const currentSchemaVersion = migrations.length;
+
+export function configuredDatabasePath(): string {
+  const configuredPath = process.env.CLMS_DB_PATH ?? '.data/clms-demo-1.sqlite';
+  return configuredPath === ':memory:'
+    ? configuredPath
+    : resolve(configuredPath);
+}

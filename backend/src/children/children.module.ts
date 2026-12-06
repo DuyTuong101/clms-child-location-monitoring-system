@@ -12,6 +12,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { CurrentUser } from '@nestjs/authentication';
 import { z } from 'zod';
+import { AuditedRead } from '../audit/audited.js';
 import { CHILDREN_ROUTE } from '../configure-http.js';
 import { DatabaseModule, SqliteDatabase } from '../database/sqlite-database.js';
 import { ChildPairingController, ChildPairings } from './child-pairing.js';
@@ -101,6 +102,7 @@ class ChildrenController {
   }
 
   @Get(':id')
+  @AuditedRead('PROFILE_READ')
   get(
     @CurrentUser('id') parentId: string,
     @Param('id') profileId: string,

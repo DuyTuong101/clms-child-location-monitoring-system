@@ -350,7 +350,7 @@ describe('Two-step verification (e2e)', () => {
     await startApp();
     expect(
       app!.get(SqliteDatabase).connection.prepare('PRAGMA user_version').get(),
-    ).toEqual({ user_version: 14 });
+    ).toEqual({ user_version: 15 });
     await client().get('/children').set('Cookie', cookie).expect(200);
     await turnOn(cookie);
   });

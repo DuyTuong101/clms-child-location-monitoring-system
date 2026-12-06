@@ -1133,7 +1133,7 @@ describe('Geofence monitoring (e2e)', () => {
       await readGeofence().expect(200, before.body);
       const { connection } = app.get(SqliteDatabase);
       const upgraded = connection.prepare('PRAGMA user_version').get();
-      expect(upgraded).toEqual({ user_version: 14 });
+      expect(upgraded).toEqual({ user_version: 15 });
       const migratedGeofence = connection
         .prepare(
           'SELECT result FROM child_geofences WHERE child_profile_id = ?',

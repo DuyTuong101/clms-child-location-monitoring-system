@@ -383,3 +383,88 @@ Verified locally on Node.js 22.23.2 with isolated SQLite files. Backend lint, ty
 | Pass | Real authenticator app | On `main` `e4f712f` with frontend `442c4d7`, a third fictitious parent scanned the QR code with an authenticator app on a phone, turned two-step verification on with its code, signed in with a current code, and turned it off with the password and a current code. |
 
 See the [SCRUM-32 spec](../specs/scrum-32-two-step-verification.md) for the routes, limits, and key handling. [SCRUM-32](https://clms-ase.atlassian.net/browse/SCRUM-32) tracks acceptance.
+
+## SCRUM-37 backend dependency audit
+
+Verified locally on Node.js 22.23.2 and npm 11.17.0 on `main` `de8044b`. Backend lint, typecheck, 78 unit tests, 248 HTTP E2E tests, and build passed, with no backend code changed. The audit command is `npm audit --omit=dev --audit-level=high --package-lock-only`, as in the [backend README](../../backend/README.md#audit-dependencies).
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Gate fails on high | In a scratch project outside the repository with production dependency `lodash@4.17.20`, the command reported one high advisory and exited `1`. |
+| Pass | Gate passes below high | With only `micromatch@4.0.5`, one moderate advisory, the command listed it and exited `0`. With `lodash@4.17.20` as a development dependency, it reported no vulnerabilities and exited `0`. |
+| Pass | Backend production audit | From `backend/`, the command reported `found 0 vulnerabilities` and exited `0`, both without `node_modules` and after `npm ci`. |
+| Pass | CI check | On [PR #32](https://github.com/DuyTuong101/clms-child-location-monitoring-system/pull/32), the “Audit production dependencies” check ran the same command on GitHub Actions, reported `found 0 vulnerabilities`, and passed in 7 s. |
+| Accepted | Development dependency findings | The full `npm audit` reports seven findings, all in development tooling outside the gate: high `minimatch` through `@nestjs/cli`; high `tmp` and `undici`, moderate `@nestjs/mau`, and low `external-editor` and `inquirer`, all through `@nestjs/mau`. The running backend does not load them. The lockfile is unchanged, and Dependabot proposes their updates. |
+| Pending | Dependabot pull requests | Dependabot reads its configuration from the default branch, so the first weekly update pull requests for backend npm packages and GitHub Actions appear after merge. |
+| Pending | Weekly audit | Scheduled workflows run only from the default branch, so the first Monday run happens after merge. |
+
+See the [SCRUM-37 spec](../specs/scrum-37-dependency-audit.md#findings-policy) for the findings policy. [SCRUM-37](https://clms-ase.atlassian.net/browse/SCRUM-37) tracks acceptance.
+
+## SCRUM-38 denied-read audit records and retention
+
+Verified locally on Node.js 22.23.2 on `main` `8798cea` merged into the SCRUM-38 branch. Backend lint, typecheck, 78 unit tests, 254 HTTP E2E tests, and build passed. The E2E run included [6 SCRUM-38 tests](../../backend/test/audit-retention.e2e-spec.ts) with two fictitious parents and isolated SQLite files, and the 10 SCRUM-26 audit tests still passed. The rejected-read and deletion tests failed before their implementation. The successful-read test passed on its first run and failed when read routes recorded successes. The upgrade test failed when the migration skipped copying records or recreating indexes. The excluded-data and write-failure tests passed on their first run.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Rejected reads | Parent B's reads of parent A's profile, pairing, location, and geofence each returned the unchanged `404` body and produced one `REJECTED` record with status `404`, parent B as the actor, child A, and `PROFILE_READ`, `PAIRING_READ`, `LOCATION_READ`, or `GEOFENCE_READ`. A read of an unknown child ID was recorded the same way. |
+| Pass | Successful and anonymous reads | With a pairing, a GPS report, a geofence, monitoring on, and an open alert, parent A's reads of all four routes and of the open alerts list produced no record. An anonymous read (`401`) produced none. |
+| Pass | Excluded data | Serialized read records contained no GPS or geofence coordinates, password, email, session token, pairing code, device or Thing ID, or webhook token. |
+| Pass | Write failure | When the audit insert failed, a rejected read returned `500`, disclosed nothing about the child, and left no record. |
+| Pass | Retention boundary | With records at 90 days plus 1 ms, exactly 90 days, and 90 days minus 1 ms before the deletion time, deletion removed only the first and reported `{"removed":1}` with the cutoff. A second run removed none. The SCRUM-26 read function returned the remaining records. |
+| Pass | Upgrade | A database at schema version 13 with a SCRUM-26 record upgraded to version 14, kept the record and both indexes, and recorded a rejected read. |
+| Pass | Compiled API and operator commands | Against port 3138 and a temporary SQLite file, the compiled API returned `404` to parent B for all four reads of child A and `200` to parent A. `npm run demo:audit-log` printed the four `REJECTED` read records and none for parent A. After a 91-day-old record was inserted, `npm run demo:audit-prune` printed `{"removed":1,"cutoff":"..."}` and exited `0`, and the four recent records remained. `npm run demo:audit-prune -- --days 1` printed the usage and exited `1`. Neither the records nor the server log contained the password, email, or webhook token. |
+| Pending | Integrated GitHub CI | Verify Backend CI on the PR and on the merged revision. |
+
+See the [SCRUM-38 spec](../specs/scrum-38-audit-retention.md) for scope and decisions. [SCRUM-38](https://clms-ase.atlassian.net/browse/SCRUM-38) tracks acceptance.
+
+## SCRUM-36 database backup and restore
+
+Verified locally on Node.js 22.23.2 on Windows 11 with isolated SQLite files. With SCRUM-38 (`27caed7`) merged in, backend lint, typecheck, 78 unit tests, 269 HTTP E2E tests, and build passed. The E2E run included [15 backup and restore tests](../../backend/test/database-backup.e2e-spec.ts). The backup, restore, in-use, untrusted-backup, replaced-database, and unopenable-path tests failed before their implementation. The crash-leftover test passed on first run and guards the WAL recovery during the lock check.
+
+The rehearsal used the compiled API and watchdog as two processes on port 3136, a fresh rehearsal database, two fictitious parents, seeded profiles, a pairing code from the operator command, and the Arduino webhook reporting once per second.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Backup while running | With monitoring on, an open out-of-area alert, and GPS reports every second, `npm run demo:backup-database -- --out <path>` exited `0` in about 0.6 s and printed the database and backup paths. All six reports in the window around the backup returned `204`. `/health` stayed `{"status":"ok","watchdog":"running"}`. |
+| Pass | Backup refusals | A second backup to the same file printed that it already exists and exited `1`. A backup with no database at `CLMS_DB_PATH` exited `1` and created no file. Invalid arguments printed the usage and exited `1`. |
+| Pass | Restore refused while running | With the API and watchdog running, `npm run demo:restore-database -- --from <path>` printed `The database is in use. Stop the API and the watchdog, then restore again.` and exited `1`, leaving the database, `-wal`, and `-shm` files in place. With only the watchdog running it refused the same way. |
+| Pass | Restore after data loss | With both processes stopped and the database, `-wal`, and `-shm` files deleted, restore exited `0` and printed that no database existed before. After both processes started again, `/health` returned `{"status":"ok","watchdog":"running"}`. The parent's child profile, pairing, geofence, and monitoring setting read back exactly as before the backup. |
+| Pass | Open alerts after restore | The restored positions were stale, so the geofence result was `UNKNOWN` and the watchdog opened a monitoring interruption warning. The next outside report showed the same out-of-area alert, with the same ID, as before the backup. In the HTTP E2E test, the pending notification delivery was sent after the restart. |
+| Pass | Sessions after restore | A cookie revoked by sign-out after the backup, and a cookie issued after the backup, both returned `401`. The parent signed in again with the same password. |
+| Pass | Restore over an existing database | With both processes stopped, restore kept the replaced database as `<database>.replaced-<UTC time>` with its `-shm` file and printed that path. |
+
+See the [SCRUM-36 spec](../specs/scrum-36-database-backup-restore.md) for the backup method, restore steps, and what a restore loses. [SCRUM-36](https://clms-ase.atlassian.net/browse/SCRUM-36) tracks acceptance.
+
+## SCRUM-39 alerts under a request flood during GPS load
+
+Recorded before the measured run. See the [SCRUM-39 spec](../specs/scrum-39-abuse-load.md) for the full decisions.
+
+- **Legitimate load:** the [SCRUM-29 load](#scrum-29-gps-to-result-latency-under-load). 100 paired devices with monitoring on report once per second each, and their parents poll every 2 s. The run has a 10 s warm-up and a 60 s measured period.
+- **Attack:** three open-loop streams at 100 requests per second each, from the start of the warm-up:
+  - sign-in guessing with wrong passwords against the load parents and unregistered emails
+  - webhook spam with the valid token and an unpaired device ID
+  - webhook spam with a wrong token
+- **Limits:** every SCRUM-25 rate limit at its default. Setup runs on a backend with a raised anonymous limit, and the measured backend is restarted on the same database with no rate-limit variable set.
+- **Push:** each parent has a push subscription on a local HTTPS push service with a temporary certificate. The backend sends through Web Push with TLS verification on. No request leaves the machine.
+- **Targets:**
+  - GPS-to-result, parent read, and alert-to-push p95 are each under one second.
+  - Legitimate traffic has no errors.
+  - Every attack request is refused: `401` or `429` for sign-in guessing, `403` or `429` for valid-token spam, and `404` for wrong-token spam.
+  - Both rate-limited streams receive `429`.
+  - Every out-of-area crossing has exactly one alert notification with one `SENT` delivery, and its push is received once on the parent's endpoint.
+
+Measured on 2026-12-06 with `npm run load:abuse` on Windows 11, Node.js 22.23.2, and an Intel Core i9-14900HX with 32 logical CPUs. The run used the defaults and port 3116, on the branch after merging SCRUM-37 and SCRUM-38 from `main`. Backend lint, typecheck, Prettier on the changed files, 78 unit tests, 259 HTTP E2E tests, and build passed. The push service and alert slices failed before their implementation. The attack, unrefused-attack, and refused-push slices passed on their first run, because the verdict logic arrived with the alert slice. Removing the `429` condition and the `SENT` check made the unrefused-attack and refused-push cases fail.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Legitimate latency under attack | GPS-to-result p50 5.6 ms, p95 19.1 ms, p99 21.1 ms, and maximum 30.4 ms over 6,000 reports. Parent reads p50 5.4 ms and p95 18.8 ms over 6,000 reads. No legitimate request failed, no legitimate `429` occurred, and all 100 owners read the newest accepted report with the matching result and alert. |
+| Pass | Sign-in guessing | 7,000 attempts: 20 answered `401` before the client sign-in failure limit, and 6,980 answered `429`. None succeeded. |
+| Pass | Webhook spam with the valid token | 7,000 reports from an unpaired device ID: 1,200 answered `403` and 5,800 answered `429`. The device limit allowed 600 counted requests per sliding 60 s window, and the 70 s run spanned two windows. |
+| Pass | Webhook spam with a wrong token | 7,000 reports answered `404` before any parsing or counting. |
+| Pass | Alerts pushed during the flood | 390 out-of-area crossings produced 390 alert notifications, each with one delivery marked `SENT`. The push service received 390 pushes, one per alert topic on the right endpoint, with no push to an unknown endpoint. Alert-to-push latency over the 300 alerts opened in the measured period was p50 8.1 ms, p95 21.3 ms, p99 24.5 ms, and maximum 27.5 ms. The command exited with code 0. |
+| Pass | Earlier run before the SCRUM-38 merge | Same results within noise: GPS-to-result p95 19.7 ms, parent read p95 19.5 ms, alert-to-push p95 22.8 ms, 390 of 390 alerts pushed, and the same answers for every attack stream. |
+| Pass | SCRUM-29 unchanged | After the refactor, `npm run load:gps-latency` measured GPS-to-result p50 4.7 ms, p95 18.7 ms, p99 19.6 ms, and maximum 23.3 ms over 6,000 reports, and parent reads p95 18.4 ms, with no errors and 100 of 100 devices verified. |
+| Pass | Rerun after the SCRUM-36 merge | Backend lint, typecheck, 78 unit tests, 274 HTTP E2E tests, and build passed. `npm run load:abuse` measured GPS-to-result p95 21.5 ms and maximum 27.4 ms, parent read p95 20.0 ms, and alert-to-push p95 25.1 ms and maximum 33.9 ms. There were no legitimate errors. Every attack stream was answered as in the main run, and 390 of 390 alerts were sent and pushed once. The command exited with code 0. |
+| Pending | Integrated verification | Run Backend CI on the merged revision. |
+
+The run covers CLMS on one machine. It does not cover an attacker who spoofs a paired device's ID with the valid token, a signed-in parent flooding the API, distributed attacks, or delivery through a real push service. See the spec's out-of-scope list. [SCRUM-39](https://clms-ase.atlassian.net/browse/SCRUM-39) tracks acceptance.
