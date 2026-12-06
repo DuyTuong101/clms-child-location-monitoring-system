@@ -11,6 +11,7 @@ export type AuditAction =
   | 'PAIRING_READ'
   | 'LOCATION_READ'
   | 'GEOFENCE_READ';
+export type AuditReadAction = Extract<AuditAction, `${string}_READ`>;
 export type AuditOutcome = 'SUCCEEDED' | 'REJECTED' | 'FAILED';
 
 export type AuditRecord = {

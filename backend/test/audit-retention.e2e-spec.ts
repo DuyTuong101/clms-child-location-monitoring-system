@@ -10,6 +10,7 @@ import { AppModule } from '../src/app.module.js';
 import {
   type AuditAction,
   type AuditOutcome,
+  type AuditReadAction,
   deleteExpiredAuditRecords,
   readAuditRecords,
 } from '../src/audit/audit-records.js';
@@ -46,7 +47,7 @@ const circle = {
   radiusMeters: 250,
 };
 const notFound = { message: 'Not Found', statusCode: 404 };
-const childReads: Array<[AuditAction, string]> = [
+const childReads: Array<[AuditReadAction, string]> = [
   ['PROFILE_READ', ''],
   ['PAIRING_READ', '/pairing'],
   ['LOCATION_READ', '/location'],
@@ -233,6 +234,20 @@ describe('Denied-read audit records and retention (e2e)', () => {
     }
   });
 
+  it('fails a rejected read when its record cannot be written', async () => {
+    app.get(SqliteDatabase).connection.exec(
+      `CREATE TRIGGER reject_rejected BEFORE INSERT ON audit_records
+         WHEN NEW.outcome = 'REJECTED' BEGIN SELECT RAISE(ABORT, 'unavailable'); END`,
+    );
+
+    const response = await read(`/children/${childA}/location`, cookieB).expect(
+      500,
+    );
+
+    expect(JSON.stringify(response.body)).not.toContain(childA);
+    expect(records()).toEqual([]);
+  });
+
   it('deletes only records older than 90 days and reports the count', async () => {
     const day = 24 * 60 * 60 * 1000;
     for (const offset of [0, 1, 2]) {
@@ -276,12 +291,28 @@ describe('Denied-read audit records and retention (e2e)', () => {
         INSERT INTO audit_records_v13 SELECT * FROM audit_records;
         DROP TABLE audit_records;
         ALTER TABLE audit_records_v13 RENAME TO audit_records;
+        CREATE INDEX audit_records_by_time ON audit_records (occurred_at);
+        CREATE INDEX audit_records_by_child ON audit_records (child_id, occurred_at);
         PRAGMA user_version = 13;`);
     } finally {
       database.close();
     }
 
     await startApp();
+    const connection = app.get(SqliteDatabase).connection;
+    expect(connection.prepare('PRAGMA user_version').get()).toEqual({
+      user_version: 14,
+    });
+    expect(
+      connection
+        .prepare(
+          "SELECT name FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'audit_records' AND sql IS NOT NULL ORDER BY name",
+        )
+        .all(),
+    ).toEqual([
+      { name: 'audit_records_by_child' },
+      { name: 'audit_records_by_time' },
+    ]);
     await read(`/children/${childA}/geofence`, cookieB).expect(404);
 
     expect(records()).toEqual([

@@ -117,4 +117,4 @@ Audit records are kept for 90 days. To delete older records, run `npm run demo:a
 {"removed":3,"cutoff":"2026-01-01T00:00:00.000Z"}
 ```
 
-Records whose `occurredAt` is earlier than the cutoff are deleted. Any argument prints the usage and exits with status `1`. Nothing runs the command automatically.
+Records whose `occurredAt` is earlier than the cutoff are deleted. Any argument prints the usage and exits with status `1`. Nothing runs the command automatically. Like `demo:audit-log`, it creates and migrates the SQLite file at `CLMS_DB_PATH`, so check the path first.

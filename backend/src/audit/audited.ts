@@ -16,6 +16,7 @@ import { SqliteDatabase } from '../database/sqlite-database.js';
 import {
   type AuditAction,
   type AuditAttempt,
+  type AuditReadAction,
   appendAuditRecord,
 } from './audit-records.js';
 
@@ -75,7 +76,7 @@ class AuditRecorder implements NestInterceptor {
   }
 }
 
-function auditWith(policy: AuditPolicy) {
+function applyAuditPolicy(policy: AuditPolicy) {
   return applyDecorators(
     SetMetadata(auditActionKey, policy),
     UseInterceptors(AuditRecorder),
@@ -83,12 +84,15 @@ function auditWith(policy: AuditPolicy) {
 }
 
 export function Audited(action: AuditAction | AuditActionResolver) {
-  return auditWith({
+  return applyAuditPolicy({
     resolveAction: typeof action === 'function' ? action : () => action,
     recordSuccess: true,
   });
 }
 
-export function AuditedRead(action: AuditAction) {
-  return auditWith({ resolveAction: () => action, recordSuccess: false });
+export function AuditedRead(action: AuditReadAction) {
+  return applyAuditPolicy({
+    resolveAction: () => action,
+    recordSuccess: false,
+  });
 }
