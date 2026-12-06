@@ -2,6 +2,7 @@ import { createECDH, randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { SqliteDatabase } from '../database/sqlite-database.js';
 import {
+  cloudUpdateLeadMs,
   errorCount,
   gpsReport,
   latencyTargetMs,
@@ -60,12 +61,23 @@ export type AttackStreamReport = {
   limited: boolean;
 };
 
+export type AlertErrorKind =
+  | 'missing alert notification'
+  | 'unexpected alert notification'
+  | 'delivery count other than one'
+  | 'delivery to another subscription'
+  | 'delivery not sent'
+  | 'push not received'
+  | 'duplicate push'
+  | 'push on another endpoint'
+  | 'push to unknown endpoint';
+
 export type AlertCheck = {
   expected: number;
   recorded: number;
   deliveries: Record<string, number>;
   pushesReceived: number;
-  errors: Record<string, number>;
+  errors: Partial<Record<AlertErrorKind, number>>;
 };
 
 export type AbuseReport = {
@@ -84,7 +96,6 @@ type DeliveryRow = { alertId: string; endpoint: string; status: string };
 const limitedStatus = 429;
 const attackPosition = { lat: 10.77, lon: 106.66 };
 const attackDevice = { deviceId: 'attack-device', thingId: 'attack-thing' };
-const cloudUpdateLeadMs = 100;
 const deliveryDrainMs = 10_000;
 const drainPollMs = 100;
 
@@ -165,7 +176,7 @@ function attackLoad(
   const client = new LoadClient(baseUrl);
   const wrongToken = randomBytes(32).toString('base64url');
   let guesses = 0;
-  const report = () =>
+  const spamReport = () =>
     gpsReport(attackDevice, attackPosition, Date.now() - cloudUpdateLeadMs);
   const senders: Record<AttackStream, () => Promise<Response | undefined>> = {
     signInGuessing: async () => {
@@ -183,13 +194,13 @@ function attackLoad(
     webhookSpamValidToken: async () =>
       (
         await client.send('POST', `/webhooks/arduino/gps/${webhookToken}`, {
-          body: report(),
+          body: spamReport(),
         })
       ).response,
     webhookSpamWrongToken: async () =>
       (
         await client.send('POST', `/webhooks/arduino/gps/${wrongToken}`, {
-          body: report(),
+          body: spamReport(),
         })
       ).response,
   };
@@ -240,8 +251,8 @@ function checkAlerts(
   pushService: AbuseRunTarget['pushService'],
   measureFrom: number,
 ): { alerts: AlertCheck; alertToPush: LatencySummary } {
-  const errors: Record<string, number> = {};
-  const fail = (kind: string) => {
+  const errors: AlertCheck['errors'] = {};
+  const fail = (kind: AlertErrorKind) => {
     errors[kind] = (errors[kind] ?? 0) + 1;
   };
   const { connection } = database;

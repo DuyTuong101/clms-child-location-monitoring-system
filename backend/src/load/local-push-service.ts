@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { performance } from 'node:perf_hooks';
+import { loadHost } from './load-backend.js';
 import type { LoopbackCertificate } from './loopback-certificate.js';
 
 export type PushReceipt = {
@@ -52,9 +53,9 @@ export async function startLocalPushService(
       });
     },
   );
-  server.listen(0, '127.0.0.1');
+  server.listen(0, loadHost);
   await once(server, 'listening');
-  origin = `https://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  origin = `https://${loadHost}:${(server.address() as AddressInfo).port}`;
   return {
     endpointFor(name) {
       const endpoint = `${origin}${endpointPath}${encodeURIComponent(name)}`;

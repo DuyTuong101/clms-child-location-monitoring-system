@@ -16,6 +16,7 @@ import {
   type LoadSettings,
 } from './gps-latency-load.js';
 import {
+  errorLine,
   latencyLine,
   loadHost as host,
   machineLine,
@@ -23,6 +24,7 @@ import {
   positiveInteger,
   rateLimitLines,
   rateLimitPrefix,
+  setupAnonymousRequestLimit,
   startBackend,
   stopBackend,
 } from './load-backend.js';
@@ -70,17 +72,6 @@ function parseOptions(): LoadRun | undefined {
   }
 }
 
-function anonymousRequestLimit(devices: number): number {
-  return Math.max(1_000, devices * 4);
-}
-
-function errorLine({ errors }: LoadReport): string {
-  const statuses = Object.entries(errors.status).map(
-    ([status, count]) => `status ${status}: ${count}`,
-  );
-  return `Errors: ${[...statuses, `network: ${errors.network}`, `result mismatches: ${errors.mismatches}`].join(', ')}`;
-}
-
 function print(report: LoadReport): void {
   const { settings } = report;
   console.log(
@@ -93,7 +84,7 @@ function print(report: LoadReport): void {
       `Geofences: ${report.geofenceShapes.CIRCLE} circular, ${report.geofenceShapes.POLYGON} four-point`,
       latencyLine('GPS-to-result latency', report.gpsToResult),
       latencyLine('Parent read latency', report.parentReads),
-      errorLine(report),
+      errorLine('Errors', report.errors),
       `Verified devices: ${report.verifiedDevices}/${settings.devices}`,
       `Result: ${report.passed ? 'PASS' : 'FAIL'} (target p95 under ${latencyTargetMs} ms with no errors)`,
     ].join('\n'),
@@ -118,7 +109,7 @@ async function run({ port, settings }: LoadRun): Promise<boolean> {
     CLMS_MFA_ENCRYPTION_KEY: randomBytes(32).toString('base64url'),
     CLMS_ARDUINO_WEBHOOK_DEVICE_ID: loadDeviceIds(settings.devices).join(','),
     [`${rateLimitPrefix}ANONYMOUS_REQUESTS`]: String(
-      anonymousRequestLimit(settings.devices),
+      setupAnonymousRequestLimit(settings.devices),
     ),
     PORT: String(port),
   });

@@ -1,4 +1,3 @@
-import type { ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,9 +18,9 @@ import {
   loadDeviceIds,
   pollIntervalMs,
   reportIntervalMs,
-  type LoadErrors,
 } from './gps-latency-load.js';
 import {
+  errorLine,
   latencyLine,
   loadHost,
   machineLine,
@@ -29,6 +28,7 @@ import {
   positiveInteger,
   rateLimitLines,
   rateLimitPrefix,
+  setupAnonymousRequestLimit,
   startBackend,
   stopBackend,
   withoutRateLimits,
@@ -95,13 +95,6 @@ function counts(values: Record<string, number>): string {
     : entries.map(([name, count]) => `${name}: ${count}`).join(', ');
 }
 
-function legitimateErrorLine({ status, network, mismatches }: LoadErrors) {
-  const statuses = Object.entries(status).map(
-    ([code, count]) => `status ${code}: ${count}`,
-  );
-  return `Legitimate errors: ${[...statuses, `network: ${network}`, `result mismatches: ${mismatches}`].join(', ')}`;
-}
-
 function print(report: AbuseReport): void {
   const { settings, legitimate, alerts } = report;
   console.log(
@@ -115,7 +108,7 @@ function print(report: AbuseReport): void {
       latencyLine('GPS-to-result latency', legitimate.gpsToResult),
       latencyLine('Parent read latency', legitimate.parentReads),
       latencyLine('Alert-to-push latency', report.alertToPush),
-      legitimateErrorLine(legitimate.errors),
+      errorLine('Legitimate errors', legitimate.errors),
       `Verified devices: ${legitimate.verifiedDevices}/${settings.devices}`,
       ...attackStreams.map((stream) => {
         const attack = report.attacks[stream];
@@ -128,46 +121,64 @@ function print(report: AbuseReport): void {
   );
 }
 
+async function cleanUp(steps: Array<() => unknown>): Promise<void> {
+  let failure: unknown;
+  for (const step of steps.reverse()) {
+    try {
+      await step();
+    } catch (error) {
+      failure ??= error;
+    }
+  }
+  if (failure !== undefined) {
+    throw failure;
+  }
+}
+
 async function run({ port, settings }: AbuseRun): Promise<boolean> {
   if (await portIsTaken(port)) {
     throw new Error(`Port ${port} is already in use. Stop that process first.`);
   }
   const baseUrl = `http://${loadHost}:${port}`;
   const directory = mkdtempSync(join(tmpdir(), 'clms-abuse-load-'));
-  const certificate = createLoopbackCertificate();
-  const certificatePath = join(directory, 'push-service.pem');
-  writeFileSync(certificatePath, certificate.certificatePem);
-  const webhookToken = randomBytes(32).toString('base64url');
-  const pushKeys = generateVAPIDKeys();
-  for (const name of Object.keys(process.env)) {
-    if (name.startsWith(rateLimitPrefix)) {
-      delete process.env[name];
-    }
-  }
-  Object.assign(process.env, {
-    CLMS_DB_PATH: join(directory, 'load.sqlite'),
-    CLMS_ARDUINO_WEBHOOK_TOKEN: webhookToken,
-    CLMS_MFA_ENCRYPTION_KEY: randomBytes(32).toString('base64url'),
-    CLMS_ARDUINO_WEBHOOK_DEVICE_ID: loadDeviceIds(settings.devices).join(','),
-    CLMS_WEB_PUSH_PUBLIC_KEY: pushKeys.publicKey,
-    CLMS_WEB_PUSH_PRIVATE_KEY: pushKeys.privateKey,
-    CLMS_WEB_PUSH_SUBJECT: 'mailto:load-test@example.test',
-    NODE_EXTRA_CA_CERTS: certificatePath,
-    PORT: String(port),
-  });
-  const measuredEnvironment = withoutRateLimits(process.env);
-  const setupEnvironment = {
-    ...measuredEnvironment,
-    [`${rateLimitPrefix}ANONYMOUS_REQUESTS`]: String(
-      Math.max(1_000, settings.devices * 4),
-    ),
-  };
-  const pushService = await startLocalPushService(certificate);
-  let backend: ChildProcess | undefined;
-  let database: SqliteDatabase | undefined;
+  const cleanups: Array<() => unknown> = [
+    () => rmSync(directory, { force: true, recursive: true, maxRetries: 5 }),
+  ];
   try {
-    backend = await startBackend(baseUrl, setupEnvironment);
-    database = new SqliteDatabase();
+    const certificate = createLoopbackCertificate();
+    const certificatePath = join(directory, 'push-service.pem');
+    writeFileSync(certificatePath, certificate.certificatePem);
+    const webhookToken = randomBytes(32).toString('base64url');
+    const pushKeys = generateVAPIDKeys();
+    for (const name of Object.keys(process.env)) {
+      if (name.startsWith(rateLimitPrefix)) {
+        delete process.env[name];
+      }
+    }
+    Object.assign(process.env, {
+      CLMS_DB_PATH: join(directory, 'load.sqlite'),
+      CLMS_ARDUINO_WEBHOOK_TOKEN: webhookToken,
+      CLMS_MFA_ENCRYPTION_KEY: randomBytes(32).toString('base64url'),
+      CLMS_ARDUINO_WEBHOOK_DEVICE_ID: loadDeviceIds(settings.devices).join(','),
+      CLMS_WEB_PUSH_PUBLIC_KEY: pushKeys.publicKey,
+      CLMS_WEB_PUSH_PRIVATE_KEY: pushKeys.privateKey,
+      CLMS_WEB_PUSH_SUBJECT: 'mailto:load-test@example.test',
+      NODE_EXTRA_CA_CERTS: certificatePath,
+      PORT: String(port),
+    });
+    const measuredEnvironment = withoutRateLimits(process.env);
+    const setupEnvironment = {
+      ...measuredEnvironment,
+      [`${rateLimitPrefix}ANONYMOUS_REQUESTS`]: String(
+        setupAnonymousRequestLimit(settings.devices),
+      ),
+    };
+    const pushService = await startLocalPushService(certificate);
+    cleanups.push(() => pushService.stop());
+    let backend = await startBackend(baseUrl, setupEnvironment);
+    cleanups.push(() => stopBackend(backend));
+    const database = new SqliteDatabase();
+    cleanups.push(() => database.onModuleDestroy());
     const prepared = await prepareAbuseLoad({
       baseUrl,
       database,
@@ -190,15 +201,7 @@ async function run({ port, settings }: AbuseRun): Promise<boolean> {
     print(report);
     return report.passed;
   } finally {
-    try {
-      database?.onModuleDestroy();
-    } finally {
-      if (backend) {
-        await stopBackend(backend);
-      }
-      await pushService.stop();
-      rmSync(directory, { force: true, recursive: true, maxRetries: 5 });
-    }
+    await cleanUp(cleanups);
   }
 }
 

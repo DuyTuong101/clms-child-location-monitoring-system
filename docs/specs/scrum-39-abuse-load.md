@@ -88,10 +88,10 @@ The run passes when all of the following hold:
 
 - GPS-to-result p95 is under 1,000 ms.
 - Parent read p95 is under 1,000 ms.
-- Alert-to-push p95 is under 1,000 ms.
+- At least one alert was pushed, and alert-to-push p95 is under 1,000 ms.
 - The legitimate load has no errors, as SCRUM-29 counts them.
 - There are no abuse errors.
-- Both rate-limited attack streams received `429`.
+- Both rate-limited attack streams received `429`. The load module also accepts an attack rate of zero, which runs no attack streams and skips this condition. Only the tests use it; the command requires a positive rate.
 - There are no alert errors.
 
 ### Command
@@ -115,12 +115,12 @@ Observe red before green for each slice. A good test drives CLMS through HTTP, a
 | Slice | Observable completion criteria |
 | --- | --- |
 | 1. Local push service | A Web Push send from the backend's sender to a seeded subscription on the push service answers `201` with TLS verification on, and the service lists the receipt with its endpoint and topic. A request to an unknown path answers `404`. |
-| 2. Alerts pushed under load | A run with four devices, a one-second warm-up, a five-second measured period, and no attack reports expected crossings above zero. Recorded alert notifications equal them, every delivery is `SENT`, every topic is received once on the right endpoint, alert-to-push samples are above zero with ordered percentiles, and the verdict passes. |
+| 2. Alerts pushed under load | A run with ten devices, a one-second warm-up, a five-second measured period, and no attack reports expected crossings above zero. Recorded alert notifications equal them, every delivery is `SENT`, every topic is received once on the right endpoint, alert-to-push samples are above zero with ordered percentiles, and the verdict passes. |
 | 3. Attack streams refused | The same run with a low attack rate and lowered limits reports `401` and `429` for sign-in guessing, `403` and `429` for valid-token spam, and `404` for wrong-token spam. It reports no abuse errors, no legitimate errors, no alert errors, and a passing verdict. |
 | 4. Lost alerts fail the run | A run whose push service answers `400` on one parent's endpoint reports that parent's deliveries as alert errors, and the verdict fails. |
 | 5. Unrefused abuse fails the run | A run with an attack rate below the lowered limits reports that a rate-limited stream received no `429`, and the verdict fails. |
 
-The 100-device run takes about two minutes, so it runs by hand and is recorded in the acceptance checklist.
+Ten devices are the fewest that cross in a six-second run: device *i* starts *i* mod 10 reports into its cycle, so only devices 5 to 9 reach an outside report. The 100-device run takes about two minutes, so it runs by hand and is recorded in the acceptance checklist.
 
 After all slices are green, run the backend lint, typecheck, unit tests, HTTP E2E tests, and build. Run `npm run load:abuse` with the defaults, and run `npm run load:gps-latency` once more to confirm SCRUM-29 is unchanged. Review against repository standards and this spec, fix findings, and rerun the affected checks.
 

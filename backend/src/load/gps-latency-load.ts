@@ -101,7 +101,7 @@ export const pollIntervalMs = 2_000;
 const childResources: ChildResource[] = ['location', 'geofence'];
 const insideStreak = 10;
 const requestTimeoutMs = 10_000;
-const cloudUpdateLeadMs = 100;
+export const cloudUpdateLeadMs = 100;
 const setupConcurrency = 10;
 const parentPassword = 'Load-test-fictitious-password';
 export const loadParentEmail = (index: number) =>

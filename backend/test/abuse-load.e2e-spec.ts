@@ -199,8 +199,9 @@ describe('Abuse load (e2e)', () => {
   it(
     'refuses every attack stream through its rate limit while monitoring and alerts continue',
     async () => {
+      const attackRate = 10;
       const { report } = await runLoad(
-        { ...quietLoad, attackRate: 10 },
+        { ...quietLoad, attackRate },
         { CLMS_RATE_LIMIT_WEBHOOK_DEVICE_REQUESTS: '20' },
       );
 
@@ -213,7 +214,9 @@ describe('Abuse load (e2e)', () => {
       ]);
       expect(Object.keys(webhookSpamWrongToken.status)).toEqual(['404']);
       for (const stream of Object.values(report.attacks)) {
-        expect(stream.sent).toBe(60);
+        expect(stream.sent).toBe(
+          attackRate * (quietLoad.warmupSeconds + quietLoad.durationSeconds),
+        );
         expect(stream.errors).toBe(0);
       }
       expect(report.legitimate.errors).toEqual({

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { RateLimitSettings } from '../rate-limits/rate-limit-settings.js';
 import { waitForBackend } from './backend-readiness.js';
-import type { LatencySummary } from './gps-latency-load.js';
+import type { LatencySummary, LoadErrors } from './gps-latency-load.js';
 
 export const loadHost = '127.0.0.1';
 export const rateLimitPrefix = 'CLMS_RATE_LIMIT_';
@@ -17,6 +17,20 @@ export const positiveInteger = (max: number) =>
     .regex(/^[1-9]\d*$/)
     .transform(Number)
     .pipe(z.number().int().max(max));
+
+export function setupAnonymousRequestLimit(devices: number): number {
+  return Math.max(1_000, devices * 4);
+}
+
+export function errorLine(
+  label: string,
+  { status, network, mismatches }: LoadErrors,
+): string {
+  const statuses = Object.entries(status).map(
+    ([code, count]) => `status ${code}: ${count}`,
+  );
+  return `${label}: ${[...statuses, `network: ${network}`, `result mismatches: ${mismatches}`].join(', ')}`;
+}
 
 export async function portIsTaken(port: number): Promise<boolean> {
   const socket = connect(port, loadHost);
