@@ -399,3 +399,20 @@ Verified locally on Node.js 22.23.2 and npm 11.17.0 on `main` `de8044b`. Backend
 | Pending | Weekly audit | Scheduled workflows run only from the default branch, so the first Monday run happens after merge. |
 
 See the [SCRUM-37 spec](../specs/scrum-37-dependency-audit.md#findings-policy) for the findings policy. [SCRUM-37](https://clms-ase.atlassian.net/browse/SCRUM-37) tracks acceptance.
+
+## SCRUM-38 denied-read audit records and retention
+
+Verified locally on Node.js 22.23.2 on `main` `8798cea` merged into the SCRUM-38 branch. Backend lint, typecheck, 78 unit tests, 254 HTTP E2E tests, and build passed. The E2E run included [6 SCRUM-38 tests](../../backend/test/audit-retention.e2e-spec.ts) with two fictitious parents and isolated SQLite files, and the 10 SCRUM-26 audit tests still passed. The rejected-read and deletion tests failed before their implementation. The successful-read test passed on its first run and failed when read routes recorded successes. The upgrade test failed when the migration skipped copying records or recreating indexes. The excluded-data and write-failure tests passed on their first run.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Rejected reads | Parent B's reads of parent A's profile, pairing, location, and geofence each returned the unchanged `404` body and produced one `REJECTED` record with status `404`, parent B as the actor, child A, and `PROFILE_READ`, `PAIRING_READ`, `LOCATION_READ`, or `GEOFENCE_READ`. A read of an unknown child ID was recorded the same way. |
+| Pass | Successful and anonymous reads | With a pairing, a GPS report, a geofence, monitoring on, and an open alert, parent A's reads of all four routes and of the open alerts list produced no record. An anonymous read (`401`) produced none. |
+| Pass | Excluded data | Serialized read records contained no GPS or geofence coordinates, password, email, session token, pairing code, device or Thing ID, or webhook token. |
+| Pass | Write failure | When the audit insert failed, a rejected read returned `500`, disclosed nothing about the child, and left no record. |
+| Pass | Retention boundary | With records at 90 days plus 1 ms, exactly 90 days, and 90 days minus 1 ms before the deletion time, deletion removed only the first and reported `{"removed":1}` with the cutoff. A second run removed none. The SCRUM-26 read function returned the remaining records. |
+| Pass | Upgrade | A database at schema version 13 with a SCRUM-26 record upgraded to version 14, kept the record and both indexes, and recorded a rejected read. |
+| Pass | Compiled API and operator commands | Against port 3138 and a temporary SQLite file, the compiled API returned `404` to parent B for all four reads of child A and `200` to parent A. `npm run demo:audit-log` printed the four `REJECTED` read records and none for parent A. After a 91-day-old record was inserted, `npm run demo:audit-prune` printed `{"removed":1,"cutoff":"..."}` and exited `0`, and the four recent records remained. `npm run demo:audit-prune -- --days 1` printed the usage and exited `1`. Neither the records nor the server log contained the password, email, or webhook token. |
+| Pending | Integrated GitHub CI | Verify Backend CI on the PR and on the merged revision. |
+
+See the [SCRUM-38 spec](../specs/scrum-38-audit-retention.md) for scope and decisions. [SCRUM-38](https://clms-ase.atlassian.net/browse/SCRUM-38) tracks acceptance.

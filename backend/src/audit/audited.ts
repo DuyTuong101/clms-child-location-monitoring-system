@@ -16,10 +16,15 @@ import { SqliteDatabase } from '../database/sqlite-database.js';
 import {
   type AuditAction,
   type AuditAttempt,
+  type AuditReadAction,
   appendAuditRecord,
 } from './audit-records.js';
 
 type AuditActionResolver = (body: unknown) => AuditAction;
+type AuditPolicy = {
+  resolveAction: AuditActionResolver;
+  recordSuccess: boolean;
+};
 
 const auditActionKey = Symbol('clms.auditAction');
 
@@ -31,20 +36,20 @@ class AuditRecorder implements NestInterceptor {
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    const resolveAction = this.reflector.get<AuditActionResolver | undefined>(
+    const policy = this.reflector.get<AuditPolicy | undefined>(
       auditActionKey,
       context.getHandler(),
     );
     const http = context.switchToHttp();
     const request = http.getRequest<Request & { user?: { id?: unknown } }>();
     const actorParentId = request.user?.id;
-    if (!resolveAction || typeof actorParentId !== 'string') {
+    if (!policy || typeof actorParentId !== 'string') {
       return next.handle();
     }
     const attempt: AuditAttempt = {
       actorParentId,
       childId: String(request.params.id ?? ''),
-      action: resolveAction(request.body),
+      action: policy.resolveAction(request.body),
     };
     return next.handle().pipe(
       catchError((error: unknown) => {
@@ -58,6 +63,9 @@ class AuditRecorder implements NestInterceptor {
         return throwError(() => error);
       }),
       tap(() => {
+        if (!policy.recordSuccess) {
+          return;
+        }
         appendAuditRecord(
           this.database,
           attempt,
@@ -68,12 +76,23 @@ class AuditRecorder implements NestInterceptor {
   }
 }
 
-export function Audited(action: AuditAction | AuditActionResolver) {
+function applyAuditPolicy(policy: AuditPolicy) {
   return applyDecorators(
-    SetMetadata(
-      auditActionKey,
-      typeof action === 'function' ? action : () => action,
-    ),
+    SetMetadata(auditActionKey, policy),
     UseInterceptors(AuditRecorder),
   );
+}
+
+export function Audited(action: AuditAction | AuditActionResolver) {
+  return applyAuditPolicy({
+    resolveAction: typeof action === 'function' ? action : () => action,
+    recordSuccess: true,
+  });
+}
+
+export function AuditedRead(action: AuditReadAction) {
+  return applyAuditPolicy({
+    resolveAction: () => action,
+    recordSuccess: false,
+  });
 }
