@@ -1,36 +1,33 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { connect } from 'node:net';
-import { cpus, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { SqliteDatabase } from '../database/sqlite-database.js';
-import { RateLimitSettings } from '../rate-limits/rate-limit-settings.js';
-import { waitForBackend } from './backend-readiness.js';
 import {
   latencyTargetMs,
   loadDeviceIds,
   pollIntervalMs,
   reportIntervalMs,
   runGpsLatencyLoad,
-  type LatencySummary,
   type LoadReport,
   type LoadSettings,
 } from './gps-latency-load.js';
+import {
+  latencyLine,
+  loadHost as host,
+  machineLine,
+  portIsTaken,
+  positiveInteger,
+  rateLimitLines,
+  rateLimitPrefix,
+  startBackend,
+  stopBackend,
+} from './load-backend.js';
 
 const defaultPort = 3106;
-const host = '127.0.0.1';
-const rateLimitPrefix = 'CLMS_RATE_LIMIT_';
-
-const positiveInteger = (max: number) =>
-  z
-    .string()
-    .regex(/^[1-9]\d*$/)
-    .transform(Number)
-    .pipe(z.number().int().max(max));
 const loadSize = positiveInteger(100_000);
 const options = z.strictObject({
   devices: loadSize.default(100),
@@ -73,55 +70,8 @@ function parseOptions(): LoadRun | undefined {
   }
 }
 
-async function portIsTaken(port: number): Promise<boolean> {
-  const socket = connect(port, host);
-  try {
-    await once(socket, 'connect');
-    return true;
-  } catch {
-    return false;
-  } finally {
-    socket.destroy();
-  }
-}
-
-async function stopBackend(backend: ChildProcess): Promise<void> {
-  if (backend.exitCode !== null || backend.signalCode !== null) {
-    return;
-  }
-  const exited = once(backend, 'exit');
-  backend.kill();
-  await exited;
-}
-
-function milliseconds(value: number): string {
-  return value.toFixed(1);
-}
-
-function latencyLine(name: string, summary: LatencySummary): string {
-  return `${name} (ms): samples ${summary.samples}, p50 ${milliseconds(summary.p50)}, p95 ${milliseconds(summary.p95)}, p99 ${milliseconds(summary.p99)}, max ${milliseconds(summary.max)}`;
-}
-
 function anonymousRequestLimit(devices: number): number {
   return Math.max(1_000, devices * 4);
-}
-
-function rateLimitLines(): string[] {
-  const settings = new RateLimitSettings();
-  const seconds = (windowMs: number) => windowMs / 1_000;
-  const values: Record<string, number> = {
-    LOGIN_ACCOUNT_FAILURES: settings.loginAccountFailures.limit,
-    LOGIN_CLIENT_FAILURES: settings.loginClientFailures.limit,
-    LOGIN_WINDOW_SECONDS: seconds(settings.loginAccountFailures.windowMs),
-    PARENT_REQUESTS: settings.parentRequests.limit,
-    ANONYMOUS_REQUESTS: settings.anonymousRequests.limit,
-    API_WINDOW_SECONDS: seconds(settings.parentRequests.windowMs),
-    WEBHOOK_DEVICE_REQUESTS: settings.webhookDeviceRequests.limit,
-    WEBHOOK_WINDOW_SECONDS: seconds(settings.webhookDeviceRequests.windowMs),
-  };
-  return Object.entries(values).map(
-    ([name, value]) => `  ${rateLimitPrefix}${name}=${value}`,
-  );
 }
 
 function errorLine({ errors }: LoadReport): string {
@@ -133,12 +83,11 @@ function errorLine({ errors }: LoadReport): string {
 
 function print(report: LoadReport): void {
   const { settings } = report;
-  const [cpu] = cpus();
   console.log(
     [
       'GPS-to-result latency load (SCRUM-29)',
       `Load: ${settings.devices} devices, one report every ${reportIntervalMs / 1_000} s each, ${settings.warmupSeconds} s warm-up, ${settings.durationSeconds} s measured, parent polling every ${pollIntervalMs / 1_000} s`,
-      `Machine: Node.js ${process.version}, ${process.platform} ${process.arch}, ${cpu?.model.trim() ?? 'unknown CPU'} (${cpus().length} logical CPUs)`,
+      machineLine(),
       'Rate limits:',
       ...rateLimitLines(),
       `Geofences: ${report.geofenceShapes.CIRCLE} circular, ${report.geofenceShapes.POLYGON} four-point`,
@@ -173,14 +122,10 @@ async function run({ port, settings }: LoadRun): Promise<boolean> {
     ),
     PORT: String(port),
   });
-  const backend = spawn(
-    process.execPath,
-    [join(import.meta.dirname, '..', 'main.js')],
-    { env: process.env, stdio: ['ignore', 'ignore', 'inherit'] },
-  );
+  let backend: ChildProcess | undefined;
   let database: SqliteDatabase | undefined;
   try {
-    await waitForBackend(baseUrl, backend);
+    backend = await startBackend(baseUrl, process.env);
     database = new SqliteDatabase();
     const report = await runGpsLatencyLoad({
       baseUrl,
@@ -194,7 +139,9 @@ async function run({ port, settings }: LoadRun): Promise<boolean> {
     try {
       database?.onModuleDestroy();
     } finally {
-      await stopBackend(backend);
+      if (backend) {
+        await stopBackend(backend);
+      }
       rmSync(directory, { force: true, recursive: true, maxRetries: 5 });
     }
   }
