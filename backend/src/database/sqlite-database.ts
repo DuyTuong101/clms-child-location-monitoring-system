@@ -217,6 +217,18 @@ const migrations = [
   CREATE INDEX parent_second_factor_failures_by_parent ON parent_second_factor_failures (parent_id, failed_at);
   ALTER TABLE parent_sessions ADD COLUMN mfa TEXT CHECK (mfa IN ('pending', 'verified'));
   ALTER TABLE parent_sessions ADD COLUMN metadata TEXT;`,
+  `CREATE TABLE fallback_emails (
+    alert_id TEXT UNIQUE REFERENCES alert_notifications (alert_id) ON DELETE CASCADE,
+    warning_id TEXT UNIQUE REFERENCES monitoring_warnings (id) ON DELETE CASCADE,
+    status TEXT NOT NULL CHECK (status IN ('PENDING', 'SENT', 'FAILED', 'EXPIRED')),
+    attempts INTEGER NOT NULL CHECK (attempts >= 0),
+    next_attempt_at INTEGER NOT NULL,
+    attempted_at INTEGER,
+    claimed_until INTEGER,
+    created_at INTEGER NOT NULL,
+    CHECK ((alert_id IS NULL) <> (warning_id IS NULL))
+  ) STRICT;
+  CREATE INDEX fallback_emails_due ON fallback_emails (status, next_attempt_at);`,
 ];
 
 @Injectable()

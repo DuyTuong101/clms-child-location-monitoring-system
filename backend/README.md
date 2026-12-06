@@ -48,7 +48,13 @@ npm run build
 npm run start:prod
 ```
 
-In a second terminal with the same `CLMS_DB_PATH` and push variables, start the
+To email parents when a push cannot reach them, set `CLMS_SMTP_URL`
+(`smtp://` or `smtps://` with credentials), `CLMS_EMAIL_FROM`, and
+`CLMS_WEBSITE_URL` (the origin parents open) for both processes. Leave all three
+unset to run without email. The [SCRUM-35 spec](../docs/specs/scrum-35-fallback-email.md#email-sender)
+describes the rules.
+
+In a second terminal with the same `CLMS_DB_PATH`, push, and email variables, start the
 watchdog that warns parents when a monitored child's GPS reports stop. It is a
 separate process, as the [SCRUM-23 spec](../docs/specs/scrum-23-gps-loss-warnings.md#watchdog-process)
 explains.

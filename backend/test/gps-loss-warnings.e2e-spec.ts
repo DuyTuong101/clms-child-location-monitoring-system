@@ -18,7 +18,10 @@ import {
 } from '../src/notifications/push-sender.js';
 import { WatchdogModule } from '../src/watchdog/watchdog.module.js';
 import { readSessionCookie } from './parent-session-cookie.js';
-import { removeTwoStepVerification } from './schema-downgrades.js';
+import {
+  removeFallbackEmails,
+  removeTwoStepVerification,
+} from './schema-downgrades.js';
 
 const parentA = {
   email: 'parent-a@example.test',
@@ -417,6 +420,7 @@ describe('GPS loss warnings (e2e)', () => {
         id: warning.id,
         startedAt: new Date(warning.openedAt).toISOString(),
         lastUpdatedAt: cloudTime(0),
+        delivery: { push: 'FAILED', email: null },
       };
       expect((await readSnapshot()).body).toMatchObject({
         result: 'UNKNOWN',
@@ -454,6 +458,7 @@ describe('GPS loss warnings (e2e)', () => {
         id: warning.id,
         startedAt: cloudTime(0),
         lastUpdatedAt: null,
+        delivery: { push: 'FAILED', email: null },
       });
       const { body } = await setMonitoring(false).expect(200);
       expect(body).toMatchObject({
@@ -693,7 +698,7 @@ describe('GPS loss warnings (e2e)', () => {
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'), {
       enableForeignKeyConstraints: false,
     });
-    downgraded.exec(`${removeTwoStepVerification}
+    downgraded.exec(`${removeFallbackEmails}${removeTwoStepVerification}
                      CREATE TABLE notification_deliveries_v11 (
                        alert_id TEXT NOT NULL REFERENCES alert_notifications (alert_id) ON DELETE CASCADE,
                        endpoint TEXT NOT NULL REFERENCES push_subscriptions (endpoint) ON DELETE CASCADE,
@@ -717,7 +722,7 @@ describe('GPS loss warnings (e2e)', () => {
 
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 13,
+      user_version: 14,
     });
     expect(
       database()

@@ -12,6 +12,7 @@ import {
   reportedPosition,
 } from '../location/gps-position.js';
 import { AlertNotifications } from '../notifications/alert-notifications.js';
+import { DeliveryStatuses } from '../notifications/delivery-statuses.js';
 import { sameCircle } from './circle.js';
 import type { Geofence, GeofenceChecker } from './geofence-checker.js';
 import { samePolygon } from './polygon.js';
@@ -174,6 +175,7 @@ export class ChildGeofences {
     private readonly primaryChecker: PrimaryGeofenceChecker,
     private readonly secondaryChecker: SecondaryGeofenceChecker,
     private readonly notifications: AlertNotifications,
+    private readonly deliveries: DeliveryStatuses,
   ) {}
 
   get(owner: OwnedChild) {
@@ -216,6 +218,7 @@ export class ChildGeofences {
               lon: row.alertLon,
               updatedAt: row.alertUpdatedAt,
             }),
+            delivery: this.deliveries.of({ alertId: row.alertId }),
           }
         : null;
     const monitoringWarning =
@@ -227,6 +230,7 @@ export class ChildGeofences {
               row.warningLastPositionAt === null
                 ? null
                 : new Date(row.warningLastPositionAt).toISOString(),
+            delivery: this.deliveries.of({ warningId: row.warningId }),
           }
         : null;
     return {
@@ -274,6 +278,7 @@ export class ChildGeofences {
           lon: row.alertLon,
           updatedAt: row.alertUpdatedAt,
         }),
+        delivery: this.deliveries.of({ alertId: row.alertId }),
       }));
   }
 

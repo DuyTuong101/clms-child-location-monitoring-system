@@ -11,7 +11,10 @@ import { configureHttp } from '../src/configure-http.js';
 import { SqliteDatabase } from '../src/database/sqlite-database.js';
 import { readSessionCookie } from './parent-session-cookie.js';
 import { base32Bytes, totp } from './totp.js';
-import { removeTwoStepVerification } from './schema-downgrades.js';
+import {
+  removeFallbackEmails,
+  removeTwoStepVerification,
+} from './schema-downgrades.js';
 
 const keyVariable = 'CLMS_MFA_ENCRYPTION_KEY';
 const start = Date.parse('2026-01-01T00:00:00.000Z');
@@ -103,7 +106,10 @@ describe('Two-step verification (e2e)', () => {
   }
 
   function secondFactor(cookie: string, body: object) {
-    return client().post('/auth/second-factor').set('Cookie', cookie).send(body);
+    return client()
+      .post('/auth/second-factor')
+      .set('Cookie', cookie)
+      .send(body);
   }
 
   async function startSignIn(parent: typeof parentA): Promise<string> {
@@ -213,8 +219,11 @@ describe('Two-step verification (e2e)', () => {
     it('turns on with a correct code, shows ten recovery codes once, and signs out other browsers', async () => {
       const other = await signIn(parentA);
       const cookie = await signIn(parentA);
-      const { cookie: current, recoveryCodes, enrollment } =
-        await turnOn(cookie);
+      const {
+        cookie: current,
+        recoveryCodes,
+        enrollment,
+      } = await turnOn(cookie);
 
       expect(recoveryCodes).toHaveLength(10);
       expect(new Set(recoveryCodes).size).toBe(10);
@@ -338,7 +347,7 @@ describe('Two-step verification (e2e)', () => {
     app = undefined;
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      downgraded.exec(`${removeTwoStepVerification}
+      downgraded.exec(`${removeFallbackEmails}${removeTwoStepVerification}
                        PRAGMA user_version = 12;`);
     } finally {
       downgraded.close();
@@ -347,7 +356,7 @@ describe('Two-step verification (e2e)', () => {
     await startApp();
     expect(
       app!.get(SqliteDatabase).connection.prepare('PRAGMA user_version').get(),
-    ).toEqual({ user_version: 13 });
+    ).toEqual({ user_version: 14 });
     await client().get('/children').set('Cookie', cookie).expect(200);
     await turnOn(cookie);
   });
@@ -432,10 +441,7 @@ describe('Two-step verification (e2e)', () => {
 
   describe('turning off', { timeout: 20_000 }, () => {
     function turnOff(cookie: string, body: object) {
-      return client()
-        .delete('/auth/two-step')
-        .set('Cookie', cookie)
-        .send(body);
+      return client().delete('/auth/two-step').set('Cookie', cookie).send(body);
     }
 
     it('needs the password and a current code', async () => {
