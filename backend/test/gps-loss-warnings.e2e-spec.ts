@@ -18,6 +18,7 @@ import {
 } from '../src/notifications/push-sender.js';
 import { WatchdogModule } from '../src/watchdog/watchdog.module.js';
 import { readSessionCookie } from './parent-session-cookie.js';
+import { removeTwoStepVerification } from './schema-downgrades.js';
 
 const parentA = {
   email: 'parent-a@example.test',
@@ -692,7 +693,8 @@ describe('GPS loss warnings (e2e)', () => {
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'), {
       enableForeignKeyConstraints: false,
     });
-    downgraded.exec(`CREATE TABLE notification_deliveries_v11 (
+    downgraded.exec(`${removeTwoStepVerification}
+                     CREATE TABLE notification_deliveries_v11 (
                        alert_id TEXT NOT NULL REFERENCES alert_notifications (alert_id) ON DELETE CASCADE,
                        endpoint TEXT NOT NULL REFERENCES push_subscriptions (endpoint) ON DELETE CASCADE,
                        status TEXT NOT NULL CHECK (status IN ('PENDING', 'SENT', 'FAILED', 'EXPIRED')),
@@ -715,7 +717,7 @@ describe('GPS loss warnings (e2e)', () => {
 
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 12,
+      user_version: 13,
     });
     expect(
       database()

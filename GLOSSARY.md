@@ -95,3 +95,19 @@ The sending of one **alert notification** or **monitoring interruption warning**
 **Expired delivery**
 
 A **notification delivery** that CLMS stopped retrying because its **out-of-area alert** closed, its **monitoring interruption** ended, or the retry window ended before the push service accepted it.
+
+**Two-step verification**
+
+A parent's optional setting that requires an **authenticator code** or a **recovery code** after the password at every sign-in.
+
+**Authenticator code**
+
+The six-digit code that the parent's authenticator app shows and that changes every 30 seconds.
+
+**Second factor**
+
+The **authenticator code** or **recovery code** that a parent gives after the password when **two-step verification** is on.
+
+**Recovery code**
+
+A single-use code, shown to the parent once when **two-step verification** is turned on, that replaces one **authenticator code**.

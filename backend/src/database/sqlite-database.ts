@@ -198,6 +198,25 @@ const migrations = [
   ALTER TABLE notification_deliveries_v12 RENAME TO notification_deliveries;
   CREATE INDEX notification_deliveries_by_endpoint ON notification_deliveries (endpoint);
   CREATE INDEX notification_deliveries_due ON notification_deliveries (status, next_attempt_at);`,
+  `CREATE TABLE parent_authenticators (
+    parent_id TEXT PRIMARY KEY NOT NULL REFERENCES parents (id) ON DELETE CASCADE,
+    secret TEXT NOT NULL,
+    confirmed INTEGER NOT NULL CHECK (confirmed IN (0, 1)),
+    pending_secret TEXT,
+    last_used_step INTEGER
+  ) STRICT;
+  CREATE TABLE parent_recovery_codes (
+    parent_id TEXT NOT NULL REFERENCES parents (id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    PRIMARY KEY (parent_id, code_hash)
+  ) STRICT;
+  CREATE TABLE parent_second_factor_failures (
+    parent_id TEXT NOT NULL REFERENCES parents (id) ON DELETE CASCADE,
+    failed_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX parent_second_factor_failures_by_parent ON parent_second_factor_failures (parent_id, failed_at);
+  ALTER TABLE parent_sessions ADD COLUMN mfa TEXT CHECK (mfa IN ('pending', 'verified'));
+  ALTER TABLE parent_sessions ADD COLUMN metadata TEXT;`,
 ];
 
 @Injectable()

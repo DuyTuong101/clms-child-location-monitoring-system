@@ -17,6 +17,7 @@ import {
   type PushMessage,
 } from '../src/notifications/push-sender.js';
 import { readSessionCookie } from './parent-session-cookie.js';
+import { removeTwoStepVerification } from './schema-downgrades.js';
 
 const parentA = {
   email: 'parent-a@example.test',
@@ -986,7 +987,8 @@ describe('Out-of-area browser notifications (e2e)', () => {
     app = undefined;
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      downgraded.exec(`CREATE TABLE deliveries_v9 AS
+      downgraded.exec(`${removeTwoStepVerification}
+                       CREATE TABLE deliveries_v9 AS
                          SELECT alert_id, endpoint, status, attempted_at FROM notification_deliveries;
                        DROP TABLE notification_deliveries;
                        DROP TABLE watchdog_heartbeats;
@@ -1014,7 +1016,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
     vi.setSystemTime(start + 1000);
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 12,
+      user_version: 13,
     });
     await vi.waitFor(() => {
       expect(
@@ -1043,7 +1045,8 @@ describe('Out-of-area browser notifications (e2e)', () => {
     app = undefined;
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      downgraded.exec(`ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
+      downgraded.exec(`${removeTwoStepVerification}
+                       ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
                        DROP TABLE notification_deliveries;
                        DROP TABLE watchdog_heartbeats;
                        DROP TABLE monitoring_warnings;
@@ -1056,7 +1059,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
 
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 12,
+      user_version: 13,
     });
     await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
     await monitorChildA();

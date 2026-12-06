@@ -18,6 +18,7 @@ import { seedDemoChildren } from '../src/children/seed-demo-children.js';
 import { configureHttp } from '../src/configure-http.js';
 import { SqliteDatabase } from '../src/database/sqlite-database.js';
 import { readSessionCookie } from './parent-session-cookie.js';
+import { removeTwoStepVerification } from './schema-downgrades.js';
 
 const parentA = {
   email: 'parent-a@example.test',
@@ -293,7 +294,8 @@ describe('Audit records (e2e)', () => {
     await app.close();
     const database = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      database.exec(`ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
+      database.exec(`${removeTwoStepVerification}
+                     ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
                      DROP TABLE notification_deliveries;
                      DROP TABLE watchdog_heartbeats;
                      DROP TABLE monitoring_warnings;

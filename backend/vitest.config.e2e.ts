@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -5,6 +6,9 @@ export default defineConfig({
   test: {
     globals: true,
     root: './',
+    env: {
+      CLMS_MFA_ENCRYPTION_KEY: randomBytes(32).toString('base64url'),
+    },
     include: ['**/*.e2e-spec.ts'],
   },
 });
