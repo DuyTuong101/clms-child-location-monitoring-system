@@ -247,6 +247,28 @@ const migrations = [
   ALTER TABLE audit_records_v15 RENAME TO audit_records;
   CREATE INDEX audit_records_by_time ON audit_records (occurred_at);
   CREATE INDEX audit_records_by_child ON audit_records (child_id, occurred_at);`,
+  `CREATE TABLE fallback_emails (
+    alert_id TEXT UNIQUE REFERENCES alert_notifications (alert_id) ON DELETE CASCADE,
+    warning_id TEXT UNIQUE REFERENCES monitoring_warnings (id) ON DELETE CASCADE,
+    status TEXT NOT NULL CHECK (status IN ('PENDING', 'SENT', 'FAILED', 'EXPIRED')),
+    attempts INTEGER NOT NULL CHECK (attempts >= 0),
+    next_attempt_at INTEGER NOT NULL,
+    attempted_at INTEGER,
+    claimed_until INTEGER,
+    created_at INTEGER NOT NULL,
+    CHECK ((alert_id IS NULL) <> (warning_id IS NULL))
+  ) STRICT;
+  CREATE INDEX fallback_emails_due ON fallback_emails (status, next_attempt_at);
+  ALTER TABLE alert_notifications ADD COLUMN pushed_at INTEGER;
+  ALTER TABLE monitoring_warnings ADD COLUMN pushed_at INTEGER;
+  UPDATE alert_notifications SET pushed_at = (
+    SELECT min(attempted_at) FROM notification_deliveries AS delivery
+    WHERE delivery.alert_id = alert_notifications.alert_id AND delivery.status = 'SENT'
+  );
+  UPDATE monitoring_warnings SET pushed_at = (
+    SELECT min(attempted_at) FROM notification_deliveries AS delivery
+    WHERE delivery.warning_id = monitoring_warnings.id AND delivery.status = 'SENT'
+  );`,
 ];
 
 @Injectable()

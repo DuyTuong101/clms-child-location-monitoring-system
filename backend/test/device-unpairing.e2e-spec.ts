@@ -14,6 +14,7 @@ import { configureHttp } from '../src/configure-http.js';
 import { SqliteDatabase } from '../src/database/sqlite-database.js';
 import { WatchdogModule } from '../src/watchdog/watchdog.module.js';
 import { readSessionCookie } from './parent-session-cookie.js';
+import { removeFallbackEmails } from './schema-downgrades.js';
 
 const parentA = {
   email: 'parent-a@example.test',
@@ -466,7 +467,7 @@ describe('Device unpairing and replacement (e2e)', () => {
       await app.close();
       const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
       try {
-        downgraded.exec(`
+        downgraded.exec(`${removeFallbackEmails}
           CREATE TABLE audit_records_previous (
             id TEXT PRIMARY KEY NOT NULL,
             occurred_at INTEGER NOT NULL,

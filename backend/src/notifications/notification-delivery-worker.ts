@@ -4,7 +4,14 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
+import type { DatabaseSync } from 'node:sqlite';
 import { SqliteDatabase } from '../database/sqlite-database.js';
+import {
+  claimLeaseMs,
+  retryDelay,
+  retryWindowMs,
+  runIntervalMs,
+} from './delivery-retry.js';
 import { PushSender, type PushTarget } from './push-sender.js';
 import { WebPushSettings } from './web-push-settings.js';
 
@@ -35,12 +42,6 @@ type DueDeliveryRow = DeliveryKey & {
 
 type SendOutcome = 'SENT' | 'GONE' | 'RETRY' | 'FAILED';
 
-const runIntervalMs = 1000;
-const firstRetryDelayMs = 5000;
-const maxRetryDelayMs = 300_000;
-const retryWindowMs = 3_600_000;
-const claimLeaseMs = 60_000;
-
 function sendOutcome(status: number | undefined): SendOutcome {
   if (status === undefined || status === 408 || status === 429) {
     return 'RETRY';
@@ -52,10 +53,6 @@ function sendOutcome(status: number | undefined): SendOutcome {
     return 'GONE';
   }
   return status >= 500 ? 'RETRY' : 'FAILED';
-}
-
-function retryDelay(attempts: number): number {
-  return Math.min(firstRetryDelayMs * 2 ** (attempts - 1), maxRetryDelayMs);
 }
 
 function isoTime(time: number | null): string | null {
@@ -90,6 +87,22 @@ function pushMessage(row: DueDeliveryRow) {
       lastUpdatedAt: isoTime(row.lastPositionAt),
     },
   };
+}
+
+function markPushed(
+  connection: DatabaseSync,
+  { alertId, warningId }: DeliveryKey,
+  now: number,
+): void {
+  const [table, column, id] =
+    alertId === null
+      ? ['monitoring_warnings', 'id', warningId]
+      : ['alert_notifications', 'alert_id', alertId];
+  connection
+    .prepare(
+      `UPDATE ${table} SET pushed_at = coalesce(pushed_at, ?) WHERE ${column} = ?`,
+    )
+    .run(now, id);
 }
 
 function dueDelivery(row: DueDeliveryRow): DueDelivery {
@@ -304,20 +317,22 @@ export class NotificationDeliveryWorker
     },
   ): void {
     try {
-      this.database.connection
-        .prepare(
-          `UPDATE notification_deliveries
-           SET status = $status, attempts = $attempts, attempted_at = $now, claimed_until = NULL,
-               next_attempt_at = coalesce($nextAttemptAt, next_attempt_at)
-           WHERE alert_id IS $alertId AND warning_id IS $warningId AND endpoint = $endpoint
-             AND (status = 'PENDING' OR ($status = 'SENT' AND status = 'EXPIRED'))`,
-        )
-        .run({
-          nextAttemptAt: null,
-          ...outcome,
-          ...key,
-          now: Date.now(),
-        });
+      this.database.transaction(() => {
+        const { connection } = this.database;
+        const now = Date.now();
+        connection
+          .prepare(
+            `UPDATE notification_deliveries
+             SET status = $status, attempts = $attempts, attempted_at = $now, claimed_until = NULL,
+                 next_attempt_at = coalesce($nextAttemptAt, next_attempt_at)
+             WHERE alert_id IS $alertId AND warning_id IS $warningId AND endpoint = $endpoint
+               AND (status = 'PENDING' OR ($status = 'SENT' AND status = 'EXPIRED'))`,
+          )
+          .run({ nextAttemptAt: null, ...outcome, ...key, now });
+        if (outcome.status === 'SENT') {
+          markPushed(connection, key, now);
+        }
+      });
     } catch {
       this.logger.error(
         `The outcome of the push delivery for ${subject} could not be recorded.`,

@@ -19,6 +19,7 @@ import { seedDemoChildren } from '../src/children/seed-demo-children.js';
 import { configureHttp } from '../src/configure-http.js';
 import { SqliteDatabase } from '../src/database/sqlite-database.js';
 import { readSessionCookie } from './parent-session-cookie.js';
+import { removeFallbackEmails } from './schema-downgrades.js';
 
 type Report = {
   device_id: string;
@@ -279,7 +280,8 @@ describe('Denied-read audit records and retention (e2e)', () => {
     await app.close();
     const database = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      database.exec(`CREATE TABLE audit_records_v13 (
+      database.exec(`${removeFallbackEmails}
+        CREATE TABLE audit_records_v13 (
           id TEXT PRIMARY KEY NOT NULL,
           occurred_at INTEGER NOT NULL,
           actor_parent_id TEXT NOT NULL,
@@ -301,7 +303,7 @@ describe('Denied-read audit records and retention (e2e)', () => {
     await startApp();
     const connection = app.get(SqliteDatabase).connection;
     expect(connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 15,
+      user_version: 16,
     });
     expect(
       connection

@@ -19,7 +19,10 @@ import { PrimaryGeofenceChecker } from '../src/geofences/primary-geofence-checke
 import { SecondaryGeofenceChecker } from '../src/geofences/secondary-geofence-checker.js';
 import { SqliteDatabase } from '../src/database/sqlite-database.js';
 import { readSessionCookie } from './parent-session-cookie.js';
-import { removeTwoStepVerification } from './schema-downgrades.js';
+import {
+  removeFallbackEmails,
+  removeTwoStepVerification,
+} from './schema-downgrades.js';
 
 const parentA = {
   email: 'parent-a@example.test',
@@ -150,6 +153,7 @@ describe('Geofence monitoring (e2e)', () => {
       id: activeAlert?.id,
       childId: childA,
       location: { ...point, updatedAt: cloudTime(offset) },
+      delivery: { push: 'FAILED', email: null },
     };
     expect(body).toEqual({
       ...monitored('OUTSIDE', geofence),
@@ -1040,7 +1044,7 @@ describe('Geofence monitoring (e2e)', () => {
     await app.close();
     const database = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      database.exec(`${removeTwoStepVerification}
+      database.exec(`${removeFallbackEmails}${removeTwoStepVerification}
                      ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
                      DROP TABLE notification_deliveries;
                      DROP TABLE watchdog_heartbeats;
@@ -1129,7 +1133,7 @@ describe('Geofence monitoring (e2e)', () => {
       await readGeofence().expect(200, before.body);
       const { connection } = app.get(SqliteDatabase);
       const upgraded = connection.prepare('PRAGMA user_version').get();
-      expect(upgraded).toEqual({ user_version: 15 });
+      expect(upgraded).toEqual({ user_version: 16 });
       const migratedGeofence = connection
         .prepare(
           'SELECT result FROM child_geofences WHERE child_profile_id = ?',

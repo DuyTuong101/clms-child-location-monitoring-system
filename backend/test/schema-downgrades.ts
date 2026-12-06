@@ -1,3 +1,9 @@
+export const removeFallbackEmails = `
+  DROP TABLE fallback_emails;
+  ALTER TABLE alert_notifications DROP COLUMN pushed_at;
+  ALTER TABLE monitoring_warnings DROP COLUMN pushed_at;
+`;
+
 export const removeTwoStepVerification = `
   DROP TABLE parent_second_factor_failures;
   DROP TABLE parent_recovery_codes;

@@ -1,0 +1,50 @@
+import type { EmailMessage } from './email-sender.js';
+
+export type FallbackEmailEvent = (
+  { alertId: string; warningId: null } | { alertId: null; warningId: string }
+) & {
+  recipient: string;
+  childId: string;
+  childName: string;
+  reportedAt: number | null;
+  lastPositionAt: number | null;
+};
+
+function utcTime(time: number): string {
+  return `${new Date(time).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
+}
+
+export function fallbackEmailMessage(
+  event: FallbackEmailEvent,
+  websiteUrl: string,
+): EmailMessage {
+  const { childName } = event;
+  const profile = `Open ${childName}'s profile: ${websiteUrl}/dashboard/children/${encodeURIComponent(event.childId)}`;
+  if (event.alertId !== null) {
+    const reportedAt =
+      event.reportedAt === null ? '' : ` at ${utcTime(event.reportedAt)}`;
+    return {
+      to: event.recipient,
+      subject: `CLMS: ${childName} is outside the allowed area`,
+      text: [
+        `${childName} was outside the allowed area${reportedAt}.`,
+        'CLMS could not deliver this alert to your browser.',
+        profile,
+      ].join('\n\n'),
+    };
+  }
+  const lastUpdate =
+    event.lastPositionAt === null
+      ? 'No location has been received.'
+      : `Last update ${utcTime(event.lastPositionAt)}.`;
+  return {
+    to: event.recipient,
+    subject: `CLMS: location updates stopped for ${childName}`,
+    text: [
+      `Location updates for ${childName} stopped. ${lastUpdate}`,
+      `CLMS cannot tell where ${childName} is now.`,
+      'CLMS could not deliver this warning to your browser.',
+      profile,
+    ].join('\n\n'),
+  };
+}

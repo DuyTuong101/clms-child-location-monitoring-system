@@ -108,6 +108,18 @@ The sending of one **alert notification** or **monitoring interruption warning**
 
 A **notification delivery** that CLMS stopped retrying because its **out-of-area alert** closed, its **monitoring interruption** ended, or the retry window ended before the push service accepted it.
 
+**Delivery timeout**
+
+The time CLMS allows for at least one **notification delivery** of an **alert notification** or **monitoring interruption warning** to be sent before it falls back to email.
+
+**Fallback email**
+
+The single email CLMS sends to the parent's account address when no **notification delivery** of an **alert notification** or **monitoring interruption warning** was sent: none remains pending, the parent has no **push subscription**, or the **delivery timeout** passed.
+
+**Delivery status**
+
+What the parent sees about one open **out-of-area alert** or **monitoring interruption warning**: whether its push is waiting, sent, or failed, and whether its **fallback email** is waiting, sent, or failed.
+
 **Two-step verification**
 
 A parent's optional setting that requires an **authenticator code** or a **recovery code** after the password at every sign-in.

@@ -17,7 +17,10 @@ import {
   type PushMessage,
 } from '../src/notifications/push-sender.js';
 import { readSessionCookie } from './parent-session-cookie.js';
-import { removeTwoStepVerification } from './schema-downgrades.js';
+import {
+  removeFallbackEmails,
+  removeTwoStepVerification,
+} from './schema-downgrades.js';
 
 const parentA = {
   email: 'parent-a@example.test',
@@ -960,6 +963,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
         childId: childA,
         childName: 'Demo Child A',
         location: { ...outside, updatedAt: cloudTime(1000) },
+        delivery: { push: 'FAILED', email: null },
       };
       await readAlerts().expect(200, [openAlert]);
       await readAlerts(cookieB).expect(200, []);
@@ -987,7 +991,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
     app = undefined;
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      downgraded.exec(`${removeTwoStepVerification}
+      downgraded.exec(`${removeFallbackEmails}${removeTwoStepVerification}
                        CREATE TABLE deliveries_v9 AS
                          SELECT alert_id, endpoint, status, attempted_at FROM notification_deliveries;
                        DROP TABLE notification_deliveries;
@@ -1016,7 +1020,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
     vi.setSystemTime(start + 1000);
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 15,
+      user_version: 16,
     });
     await vi.waitFor(() => {
       expect(
@@ -1045,7 +1049,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
     app = undefined;
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      downgraded.exec(`${removeTwoStepVerification}
+      downgraded.exec(`${removeFallbackEmails}${removeTwoStepVerification}
                        ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
                        DROP TABLE notification_deliveries;
                        DROP TABLE watchdog_heartbeats;
@@ -1059,7 +1063,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
 
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 15,
+      user_version: 16,
     });
     await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
     await monitorChildA();

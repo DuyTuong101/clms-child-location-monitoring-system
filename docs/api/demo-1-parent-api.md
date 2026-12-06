@@ -73,8 +73,9 @@ All three routes return `200` with the same snapshot for the owner of the child 
 | `geofence` | The saved geofence in the same shape as the save body, or `null` before the first save. A polygon returns its four points in the submitted order. |
 | `monitoringEnabled` | Boolean. |
 | `result` | `INSIDE`, `OUTSIDE`, or `UNKNOWN` while monitoring is enabled, or `null` when disabled. An enabled snapshot returns `UNKNOWN` when fresh GPS is unavailable, even when no new webhook arrives, and after a [GPS jump](../integrations/arduino-gps-webhook.md#gps-jumps) until the next accepted point. |
-| `activeAlert` | For `OUTSIDE`, an object such as `{"id":"<alert-id>","childId":"<child-id>","location":{"lat":10.78,"lon":106.66,"updatedAt":"2026-01-01T00:00:00.125Z"}}`. For other results, `null`. |
-| `monitoringWarning` | While monitoring is enabled and reporting has stopped, an object such as `{"id":"<warning-id>","startedAt":"2026-01-01T00:00:06.000Z","lastUpdatedAt":"2026-01-01T00:00:00.125Z"}`, with `lastUpdatedAt` `null` when no position was ever received. Otherwise `null`. See [SCRUM-23](../specs/scrum-23-gps-loss-warnings.md#parent-api). |
+| `activeAlert` | For `OUTSIDE`, an object such as `{"id":"<alert-id>","childId":"<child-id>","location":{"lat":10.78,"lon":106.66,"updatedAt":"2026-01-01T00:00:00.125Z"},"delivery":{"push":"WAITING","email":null}}`. For other results, `null`. |
+| `monitoringWarning` | While monitoring is enabled and reporting has stopped, an object such as `{"id":"<warning-id>","startedAt":"2026-01-01T00:00:06.000Z","lastUpdatedAt":"2026-01-01T00:00:00.125Z","delivery":{"push":"SENT","email":null}}`, with `lastUpdatedAt` `null` when no position was ever received. Otherwise `null`. See [SCRUM-23](../specs/scrum-23-gps-loss-warnings.md#parent-api). |
+| `delivery` | On `activeAlert`, `monitoringWarning`, and each open alert: `push` is `SENT` when any browser notification was sent, `WAITING` while one is still being tried, and `FAILED` otherwise, including when the parent has no browser subscribed. `email` is `null` until a fallback email is due, then `WAITING`, `SENT`, or `FAILED`. See [SCRUM-35](../specs/scrum-35-fallback-email.md#parent-api). |
 
 Send only the documented body fields. A successful save replaces the previous geofence for the profile. Enabling monitoring before saving a geofence returns `409`. Disabling without a geofence returns the empty snapshot. Use `activeAlert.id` to identify the current banner and `GET /children/<child-id>/location` to refresh the map. See [SCRUM-10](../specs/scrum-10-circular-geofence.md) for monitoring rules, [SCRUM-11](../specs/scrum-11-four-point-geofence.md#polygon-geometry) for drawing and validation, and [SCRUM-12](../specs/scrum-12-gps-expiry.md) for expiry and episode recovery.
 
@@ -82,7 +83,7 @@ Send only the documented body fields. A successful save replaces the previous ge
 
 | Request | Body | Success response |
 | --- | --- | --- |
-| `GET /notifications/alerts` | Empty | `200` with every open alert of the parent's children, each shaped like `activeAlert` plus `childName`: `[{"id":"<alert-id>","childId":"<child-id>","childName":"Demo Child A","location":{"lat":10.78,"lon":106.66,"updatedAt":"2026-01-01T00:00:00.125Z"}}]`. |
+| `GET /notifications/alerts` | Empty | `200` with every open alert of the parent's children, each shaped like `activeAlert` plus `childName`: `[{"id":"<alert-id>","childId":"<child-id>","childName":"Demo Child A","location":{"lat":10.78,"lon":106.66,"updatedAt":"2026-01-01T00:00:00.125Z"},"delivery":{"push":"FAILED","email":"SENT"}}]`. |
 | `GET /notifications/push-key` | Empty | `200` with `{"publicKey":"<base64url>"}`, or `{"publicKey":null}` when the backend has no push keys. |
 | `PUT /notifications/subscriptions` | The browser's `PushSubscription.toJSON()` | `204`. Registers this browser for the signed-in parent. |
 | `DELETE /notifications/subscriptions` | `{"endpoint":"<endpoint>"}` | `204`. Removes the browser if the signed-in parent holds it, and otherwise changes nothing. |
