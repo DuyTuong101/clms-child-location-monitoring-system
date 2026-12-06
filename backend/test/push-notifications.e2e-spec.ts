@@ -965,13 +965,16 @@ describe('Out-of-area browser notifications (e2e)', () => {
         location: { ...outside, updatedAt: cloudTime(1000) },
         delivery: { push: 'FAILED', email: null },
       };
-      await readAlerts().expect(200, [openAlert]);
+      await readAlerts().expect(200, [{ ...openAlert, freshForMs: 5001 }]);
       await readAlerts(cookieB).expect(200, []);
 
+      vi.setSystemTime(start + 6000);
+      await readAlerts().expect(200, [{ ...openAlert, freshForMs: 1 }]);
       vi.setSystemTime(start + 7000);
       await readAlerts().expect(200, []);
       await sendPosition('still-outside', 8000).expect(204);
-      await readAlerts().expect(200, [openAlert]);
+      vi.setSystemTime(start + 9000);
+      await readAlerts().expect(200, [{ ...openAlert, freshForMs: 4001 }]);
 
       await setMonitoring(false).expect(200);
       await readAlerts().expect(200, []);

@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { SqliteDatabase } from '../database/sqlite-database.js';
 import {
+  freshForMs,
   type GpsPosition,
   isUsableGpsTime,
   reportedPosition,
@@ -138,14 +139,21 @@ function classification(inside: boolean): GeofenceResult {
 function currentResult(
   stored: GeofenceResult | null,
   positionUpdatedAt: number | null,
-): GeofenceResult | null {
+): { result: GeofenceResult | null; freshForMs: number | null } {
   if (stored === null) {
-    return null;
+    return { result: null, freshForMs: null };
   }
-  return positionUpdatedAt === null ||
-    !isUsableGpsTime(positionUpdatedAt, Date.now())
-    ? 'UNKNOWN'
-    : stored;
+  const remaining =
+    positionUpdatedAt === null
+      ? null
+      : freshForMs(positionUpdatedAt, Date.now());
+  if (remaining === null) {
+    return { result: 'UNKNOWN', freshForMs: null };
+  }
+  return {
+    result: stored,
+    freshForMs: stored === 'UNKNOWN' ? null : remaining,
+  };
 }
 
 function timedCheck(
@@ -207,7 +215,10 @@ export class ChildGeofences {
 
     const geofence = row.type === null ? null : toGeofence(row);
     const monitoringEnabled = row.result !== null;
-    const result = currentResult(row.result, row.positionUpdatedAt);
+    const { result, freshForMs: resultFreshForMs } = currentResult(
+      row.result,
+      row.positionUpdatedAt,
+    );
     const activeAlert =
       result === 'OUTSIDE' && row.alertId !== null
         ? {
@@ -238,6 +249,7 @@ export class ChildGeofences {
       geofence,
       monitoringEnabled,
       result,
+      freshForMs: resultFreshForMs,
       activeAlert,
       monitoringWarning,
     };
@@ -265,21 +277,25 @@ export class ChildGeofences {
         positionUpdatedAt: number | null;
       }
     >;
-    return rows
-      .filter(
-        (row) => currentResult(row.result, row.positionUpdatedAt) === 'OUTSIDE',
-      )
-      .map((row) => ({
-        id: row.alertId,
-        childId: row.childId,
-        childName: row.childName,
-        location: reportedPosition({
-          lat: row.alertLat,
-          lon: row.alertLon,
-          updatedAt: row.alertUpdatedAt,
-        }),
-        delivery: this.deliveries.of({ alertId: row.alertId }),
-      }));
+    return rows.flatMap((row) => {
+      const current = currentResult(row.result, row.positionUpdatedAt);
+      return current.result === 'OUTSIDE'
+        ? [
+            {
+              id: row.alertId,
+              childId: row.childId,
+              childName: row.childName,
+              location: reportedPosition({
+                lat: row.alertLat,
+                lon: row.alertLon,
+                updatedAt: row.alertUpdatedAt,
+              }),
+              delivery: this.deliveries.of({ alertId: row.alertId }),
+              freshForMs: current.freshForMs,
+            },
+          ]
+        : [];
+    });
   }
 
   save(owner: OwnedChild, geofence: Geofence) {

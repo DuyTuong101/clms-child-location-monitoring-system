@@ -232,12 +232,14 @@ describe('Device unpairing and replacement (e2e)', () => {
       childId: childA,
       location: null,
       locationStatus: 'UNAVAILABLE',
+      freshForMs: null,
     });
     await report(oldDevice, 'old-2', 100).expect(403);
     await readLocation().expect(200, {
       childId: childA,
       location: null,
       locationStatus: 'UNAVAILABLE',
+      freshForMs: null,
     });
   });
 
@@ -303,14 +305,18 @@ describe('Device unpairing and replacement (e2e)', () => {
     await report(newDevice, 'new-1', 1_000, farAway).expect(204);
     const newFix = {
       childId: childA,
-      location: { ...farAway, updatedAt: new Date(start + 1_000).toISOString() },
+      location: {
+        ...farAway,
+        updatedAt: new Date(start + 1_000).toISOString(),
+      },
       locationStatus: 'FRESH',
+      freshForMs: 5001,
     };
     await readLocation().expect(200, newFix);
 
     vi.setSystemTime(start + 2_000);
     await report(oldDevice, 'old-2', 2_000).expect(403);
-    await readLocation().expect(200, newFix);
+    await readLocation().expect(200, { ...newFix, freshForMs: 4001 });
   });
 
   it('lets the operator pair an unpaired device again with a new code', async () => {
@@ -426,8 +432,9 @@ describe('Device unpairing and replacement (e2e)', () => {
 
     beforeEach(() => {
       parentAId = (
-        app.get(SqliteDatabase).connection
-          .prepare('SELECT id FROM parents WHERE email = ?')
+        app
+          .get(SqliteDatabase)
+          .connection.prepare('SELECT id FROM parents WHERE email = ?')
           .get(parentA.email) as { id: string }
       ).id;
     });
@@ -435,8 +442,9 @@ describe('Device unpairing and replacement (e2e)', () => {
     it('records each authenticated unpair attempt with its outcome', async () => {
       const cookieB = await signIn(parentB);
       const parentBId = (
-        app.get(SqliteDatabase).connection
-          .prepare('SELECT id FROM parents WHERE email = ?')
+        app
+          .get(SqliteDatabase)
+          .connection.prepare('SELECT id FROM parents WHERE email = ?')
           .get(parentB.email) as { id: string }
       ).id;
       await pair();

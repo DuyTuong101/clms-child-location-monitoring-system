@@ -27,6 +27,7 @@ import {
 import { gpsJumpSpeed } from './gps-jump.js';
 import {
   type GpsPosition,
+  freshForMs,
   isUsableGpsTime,
   reportedPosition,
 } from './gps-position.js';
@@ -35,10 +36,16 @@ import { gpsReport, type GpsReport } from './gps-report.js';
 type ChildLocation = {
   childId: string;
 } & (
-  | { location: null; locationStatus: 'UNAVAILABLE' }
+  | { location: null; locationStatus: 'UNAVAILABLE'; freshForMs: null }
   | {
       location: ReturnType<typeof reportedPosition>;
-      locationStatus: 'FRESH' | 'LAST_KNOWN';
+      locationStatus: 'FRESH';
+      freshForMs: number;
+    }
+  | {
+      location: ReturnType<typeof reportedPosition>;
+      locationStatus: 'LAST_KNOWN';
+      freshForMs: null;
     }
 );
 type OwnedChild = { parentId: string; childId: string };
@@ -152,16 +159,25 @@ class ChildLocations {
         childId: owner.childId,
         location: null,
         locationStatus: 'UNAVAILABLE',
+        freshForMs: null,
       };
     }
-    return {
-      childId: owner.childId,
-      location: reportedPosition({ lat, lon, updatedAt }),
-      locationStatus:
-        afterGpsJump === 0 && isUsableGpsTime(updatedAt, Date.now())
-          ? 'FRESH'
-          : 'LAST_KNOWN',
-    };
+    const location = reportedPosition({ lat, lon, updatedAt });
+    const remaining =
+      afterGpsJump === 0 ? freshForMs(updatedAt, Date.now()) : null;
+    return remaining === null
+      ? {
+          childId: owner.childId,
+          location,
+          locationStatus: 'LAST_KNOWN',
+          freshForMs: null,
+        }
+      : {
+          childId: owner.childId,
+          location,
+          locationStatus: 'FRESH',
+          freshForMs: remaining,
+        };
   }
 }
 
