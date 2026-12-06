@@ -1,6 +1,6 @@
 # SCRUM-39 alerts under a request flood during GPS load
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 
