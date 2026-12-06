@@ -1,8 +1,6 @@
 # SCRUM-40 Demo 1 safety argument and production scope
 
-**Status** `ready-for-agent`
-
-Blocked by SCRUM-35, SCRUM-36, and SCRUM-38. Write the document only after all three are merged into `main`.
+**Status** `implemented`
 
 ## Problem Statement
 
