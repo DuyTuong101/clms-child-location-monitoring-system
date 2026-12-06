@@ -1,6 +1,6 @@
 # SCRUM-36 database backup and restore
 
-**Status** `approved`
+**Status** `implemented`
 
 ## Problem Statement
 
