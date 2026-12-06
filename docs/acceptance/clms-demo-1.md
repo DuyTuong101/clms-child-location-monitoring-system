@@ -366,7 +366,7 @@ The watchdog runs the delivery worker itself, so a stopped backend does not sile
 
 ## SCRUM-32 two-step verification
 
-Verified locally on Node.js 22.23.2 with isolated SQLite files. Backend lint, typecheck, 78 unit tests, 248 HTTP E2E tests, and build passed after merging `main` `f3fab8e` (SCRUM-30, SCRUM-24, and SCRUM-23 took migrations 10 to 12, so two-step verification is migration 13). The E2E run included [30 two-step verification tests](../../backend/test/two-step-verification.e2e-spec.ts), and the unit run included the library's session and second-factor store contracts against SQLite and the RFC 6238 test vectors. Each behavior test failed before its implementation. Frontend revision `856b189` on branch `scrum-32-two-step-verification` passed lint, 38 unit tests, typecheck, build, and the SCRUM-13 to SCRUM-22 and SCRUM-32 browser suites.
+Verified locally on Node.js 22.23.2 with isolated SQLite files. Backend lint, typecheck, 78 unit tests, 248 HTTP E2E tests, and build passed after merging `main` `f3fab8e` (SCRUM-30, SCRUM-24, and SCRUM-23 took migrations 10 to 12, so two-step verification is migration 13). The E2E run included [30 two-step verification tests](../../backend/test/two-step-verification.e2e-spec.ts), and the unit run included the library's session and second-factor store contracts against SQLite and the RFC 6238 test vectors. Each behavior test failed before its implementation. Frontend `4a1fe32` from [CLMS-FE PR #21](https://github.com/giabao182/CLMS-FE/pull/21), merged as `442c4d7`, which CLMS pins, passed lint, 39 unit tests, typecheck, build, and the SCRUM-13 to SCRUM-23 and SCRUM-32 browser suites against this backend.
 
 | Status | Check | Observed result |
 | --- | --- | --- |
@@ -382,4 +382,4 @@ Verified locally on Node.js 22.23.2 with isolated SQLite files. Backend lint, ty
 | Pass | GPS-to-result latency (SCRUM-29) | `npm run load:gps-latency -- --port 3114` with 100 devices reporting every second for 60 s: GPS-to-result p50 4.6 ms, p95 18.7 ms, p99 19.8 ms, max 26.4 ms over 6000 samples, with no network errors or result mismatches and 100/100 devices verified, against the p95 target of 1000 ms. |
 | Pending | Real authenticator app | Turn on two-step verification for a third fictitious parent with an authenticator app on a phone, sign in with its code, then turn it off. |
 
-CLMS pins the frontend after the CLMS-FE pull request merges. See the [SCRUM-32 spec](../specs/scrum-32-two-step-verification.md) for the routes, limits, and key handling. [SCRUM-32](https://clms-ase.atlassian.net/browse/SCRUM-32) tracks acceptance.
+See the [SCRUM-32 spec](../specs/scrum-32-two-step-verification.md) for the routes, limits, and key handling. [SCRUM-32](https://clms-ase.atlassian.net/browse/SCRUM-32) tracks acceptance.
