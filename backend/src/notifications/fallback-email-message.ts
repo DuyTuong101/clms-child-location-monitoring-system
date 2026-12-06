@@ -1,6 +1,6 @@
 import type { EmailMessage } from './email-sender.js';
 
-export type FallbackEmailSubject = (
+export type FallbackEmailEvent = (
   { alertId: string; warningId: null } | { alertId: null; warningId: string }
 ) & {
   recipient: string;
@@ -15,16 +15,16 @@ function utcTime(time: number): string {
 }
 
 export function fallbackEmailMessage(
-  subject: FallbackEmailSubject,
+  event: FallbackEmailEvent,
   websiteUrl: string,
 ): EmailMessage {
-  const { childName } = subject;
-  const profile = `Open ${childName}'s profile: ${websiteUrl}/dashboard/children/${encodeURIComponent(subject.childId)}`;
-  if (subject.alertId !== null) {
+  const { childName } = event;
+  const profile = `Open ${childName}'s profile: ${websiteUrl}/dashboard/children/${encodeURIComponent(event.childId)}`;
+  if (event.alertId !== null) {
     const reportedAt =
-      subject.reportedAt === null ? '' : ` at ${utcTime(subject.reportedAt)}`;
+      event.reportedAt === null ? '' : ` at ${utcTime(event.reportedAt)}`;
     return {
-      to: subject.recipient,
+      to: event.recipient,
       subject: `CLMS: ${childName} is outside the allowed area`,
       text: [
         `${childName} was outside the allowed area${reportedAt}.`,
@@ -34,11 +34,11 @@ export function fallbackEmailMessage(
     };
   }
   const lastUpdate =
-    subject.lastPositionAt === null
+    event.lastPositionAt === null
       ? 'No location has been received.'
-      : `Last update ${utcTime(subject.lastPositionAt)}.`;
+      : `Last update ${utcTime(event.lastPositionAt)}.`;
   return {
-    to: subject.recipient,
+    to: event.recipient,
     subject: `CLMS: location updates stopped for ${childName}`,
     text: [
       `Location updates for ${childName} stopped. ${lastUpdate}`,

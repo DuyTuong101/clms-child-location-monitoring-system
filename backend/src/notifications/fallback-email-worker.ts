@@ -5,24 +5,25 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { SqliteDatabase } from '../database/sqlite-database.js';
+import {
+  claimLeaseMs,
+  retryDelay,
+  retryWindowMs,
+  runIntervalMs,
+} from './delivery-retry.js';
 import { EmailSender, type EmailOutcome } from './email-sender.js';
 import { EmailSettings } from './email-settings.js';
 import {
   fallbackEmailMessage,
-  type FallbackEmailSubject,
+  type FallbackEmailEvent,
 } from './fallback-email-message.js';
 
 type EmailKey =
   { alertId: string; warningId: null } | { alertId: null; warningId: string };
 
-type DueEmailRow = FallbackEmailSubject & { attempts: number };
+type DueEmailRow = FallbackEmailEvent & { attempts: number };
 
-const runIntervalMs = 1000;
 const deliveryTimeoutMs = 60_000;
-const retryWindowMs = 3_600_000;
-const firstRetryDelayMs = 5000;
-const maxRetryDelayMs = 300_000;
-const claimLeaseMs = 60_000;
 
 const stillOpen = `(
   (fallback_emails.alert_id IS NOT NULL
@@ -43,10 +44,6 @@ const stillOpen = `(
     ))
 )`;
 
-function retryDelay(attempts: number): number {
-  return Math.min(firstRetryDelayMs * 2 ** (attempts - 1), maxRetryDelayMs);
-}
-
 function emailKey(row: DueEmailRow): EmailKey {
   return row.alertId === null
     ? { alertId: null, warningId: row.warningId }
@@ -64,6 +61,7 @@ export class FallbackEmailWorker implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(FallbackEmailWorker.name);
   private readonly inProgress = new Set<Promise<void>>();
   private timer: NodeJS.Timeout | undefined;
+  private websiteUrl = '';
 
   constructor(
     private readonly database: SqliteDatabase,
@@ -72,7 +70,9 @@ export class FallbackEmailWorker implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    if (this.settings.configuration) {
+    const { configuration } = this.settings;
+    if (configuration) {
+      this.websiteUrl = configuration.websiteUrl;
       this.timer = setInterval(() => this.run(), runIntervalMs);
       this.run();
     }
@@ -130,10 +130,7 @@ export class FallbackEmailWorker implements OnModuleInit, OnModuleDestroy {
              AND NOT EXISTS (
                SELECT 1 FROM fallback_emails AS email WHERE email.alert_id = notification.alert_id
              )
-             AND NOT EXISTS (
-               SELECT 1 FROM notification_deliveries AS delivery
-               WHERE delivery.alert_id = notification.alert_id AND delivery.status = 'SENT'
-             )
+             AND notification.pushed_at IS NULL
              AND (notification.created_at <= $timedOutBefore OR NOT EXISTS (
                SELECT 1 FROM notification_deliveries AS delivery
                WHERE delivery.alert_id = notification.alert_id AND delivery.status = 'PENDING'
@@ -150,10 +147,7 @@ export class FallbackEmailWorker implements OnModuleInit, OnModuleDestroy {
              AND NOT EXISTS (
                SELECT 1 FROM fallback_emails AS email WHERE email.warning_id = warning.id
              )
-             AND NOT EXISTS (
-               SELECT 1 FROM notification_deliveries AS delivery
-               WHERE delivery.warning_id = warning.id AND delivery.status = 'SENT'
-             )
+             AND warning.pushed_at IS NULL
              AND (warning.opened_at <= $timedOutBefore OR NOT EXISTS (
                SELECT 1 FROM notification_deliveries AS delivery
                WHERE delivery.warning_id = warning.id AND delivery.status = 'PENDING'
@@ -217,12 +211,9 @@ export class FallbackEmailWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   private async deliver(key: EmailKey, row: DueEmailRow): Promise<void> {
-    const configuration = this.settings.configuration;
-    const outcome: EmailOutcome = configuration
-      ? await this.sender
-          .send(fallbackEmailMessage(row, configuration.websiteUrl))
-          .catch(() => 'RETRY' as const)
-      : 'FAILED';
+    const outcome: EmailOutcome = await this.sender
+      .send(fallbackEmailMessage(row, this.websiteUrl))
+      .catch(() => 'RETRY' as const);
     const attempts = row.attempts + 1;
     if (outcome !== 'SENT') {
       this.logger.warn(

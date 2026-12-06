@@ -228,7 +228,17 @@ const migrations = [
     created_at INTEGER NOT NULL,
     CHECK ((alert_id IS NULL) <> (warning_id IS NULL))
   ) STRICT;
-  CREATE INDEX fallback_emails_due ON fallback_emails (status, next_attempt_at);`,
+  CREATE INDEX fallback_emails_due ON fallback_emails (status, next_attempt_at);
+  ALTER TABLE alert_notifications ADD COLUMN pushed_at INTEGER;
+  ALTER TABLE monitoring_warnings ADD COLUMN pushed_at INTEGER;
+  UPDATE alert_notifications SET pushed_at = (
+    SELECT min(attempted_at) FROM notification_deliveries AS delivery
+    WHERE delivery.alert_id = alert_notifications.alert_id AND delivery.status = 'SENT'
+  );
+  UPDATE monitoring_warnings SET pushed_at = (
+    SELECT min(attempted_at) FROM notification_deliveries AS delivery
+    WHERE delivery.warning_id = monitoring_warnings.id AND delivery.status = 'SENT'
+  );`,
 ];
 
 @Injectable()

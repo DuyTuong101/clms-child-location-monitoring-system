@@ -45,7 +45,8 @@ When no push for an alert or warning has been sent within the 60-second **delive
 ### Delivery timeout and trigger
 
 - The **delivery timeout** is 60 seconds from the **alert notification**'s creation or the **monitoring interruption warning**'s opening.
-- An open alert or warning needs a **fallback email** when none of its **notification deliveries** is `SENT` and either none is `PENDING` or the delivery timeout has passed. No deliveries at all covers a parent without subscriptions, a backend without push keys, and subscriptions deleted as gone.
+- An open alert or warning needs a **fallback email** when no push for it was ever sent and either none of its **notification deliveries** is `PENDING` or the delivery timeout has passed. No deliveries at all covers a parent without subscriptions, a backend without push keys, and subscriptions deleted as gone.
+- The **alert notification** and the **monitoring interruption warning** record when their first push was sent. Deleting a subscription deletes its delivery rows, so a `SENT` row alone would be forgotten when the parent removes that browser or the push service later reports it gone.
 - An alert is open while its **out-of-area alert** exists, as in SCRUM-24. A warning is open until its **monitoring interruption** ends.
 - Alerts and warnings created more than one hour ago never get a fallback email, including those that existed before the upgrade.
 - Once a fallback email is recorded, it is sent even if a push succeeds later. Push retries continue independently.
@@ -55,13 +56,13 @@ When no push for an alert or warning has been sent within the 60-second **delive
 - One record per alert or per warning, never both, unique on each, so a second worker or a restart cannot create another. It holds a state, an attempt count, the next attempt time, the last attempt time, a claim lease, and its creation time. Deleting the alert notification or warning deletes it.
 - States mirror [SCRUM-24 delivery states](scrum-24-notification-retry.md#delivery-states): `PENDING`, `SENT`, `FAILED` for a permanent SMTP refusal, and `EXPIRED` when the alert closes, the interruption ends, or one hour passes since the alert notification or warning was created before the email was sent. A send that finishes after expiry still records `SENT`.
 - A transient failure (an SMTP `4xx` or `503` reply, a timeout, a network error) stays `PENDING`, with the push backoff: `min(5 s × 2^(n−1), 300 s)` after attempt *n*. A permanent SMTP reply, every other `5xx`, becomes `FAILED`. nodemailer classifies the reply.
-- The next migration adds the table. Existing tables are unchanged.
+- The next migration adds the table and the first-push time on alert notifications and warnings, filled from existing `SENT` deliveries.
 
 ### Email worker
 
 - Without email configuration the worker does not run and no records are created.
 - The backend and the watchdog each run one worker on the same database every second. Each run expires stale `PENDING` emails, records a fallback email for each open alert or warning that needs one, then sends every due `PENDING` email it can claim.
-- Claiming follows the SCRUM-24 lease: an immediate transaction sets the lease one minute ahead on a due, unclaimed `PENDING` record and sends only if that changed the row. The lease exceeds the 10-second SMTP timeouts, so a live send is never sent twice. A worker that stops mid-send leaves a lease that lapses, so the other worker or a restart retries it. A crash after the SMTP server accepted the email but before `SENT` was recorded sends it again; this is the only duplicate case.
+- Claiming follows the SCRUM-24 lease: an immediate transaction sets the lease one minute ahead on a due, unclaimed `PENDING` record and sends only if that changed the row. The lease exceeds the 10-second SMTP timeouts, so a live send is never sent twice. A worker that stops mid-send leaves a lease that lapses, so the other worker or a restart retries it. A crash after the SMTP server accepted the email but before `SENT` was recorded sends it again. The SMTP timeouts measure inactivity, so a server that trickles a reply for over a minute could also let the other worker send a second copy. These are the only duplicate cases, as for push.
 - The recipient is the owning parent's account email at sending time. Sending never blocks a webhook or parent API response. Shutdown stops the timer and waits for sends in progress. Logs name the alert or warning ID and the outcome only, never the address or SMTP credentials.
 
 ### Email sender
@@ -74,12 +75,12 @@ When no push for an alert or warning has been sent within the 60-second **delive
 
 - Out-of-area alert. Subject: `CLMS: <child name> is outside the allowed area`. Body: `<child name> was outside the allowed area at <time>. CLMS could not deliver this alert to your browser. Open <child name>'s profile: <website>/dashboard/children/<child-id>`.
 - Warning. Subject: `CLMS: location updates stopped for <child name>`. Body: `Location updates for <child name> stopped. Last update <time>.` or `No location has been received.` when none was ever accepted, then `CLMS cannot tell where <child name> is now. CLMS could not deliver this warning to your browser. Open <child name>'s profile: <link>`.
-- Times are ISO 8601 in UTC with the suffix `UTC`. The alert time is the reported position's Cloud time. The child's display name is read at sending time. The email carries no coordinates.
+- Times read `YYYY-MM-DD HH:MM:SS UTC`. The alert time is the reported position's Cloud time. The child's display name is read at sending time. The email carries no coordinates.
 
 ### Parent API
 
 - `activeAlert` and `monitoringWarning` in the geofence snapshot, and each entry of `GET /notifications/alerts`, gain `delivery`: `{"push":"WAITING"|"SENT"|"FAILED","email":null|"WAITING"|"SENT"|"FAILED"}`.
-- `push` is `SENT` when any delivery is `SENT`, otherwise `WAITING` when any is `PENDING`, otherwise `FAILED`, including when there are no deliveries.
+- `push` is `SENT` once any push for it was sent, even if that browser was removed later, otherwise `WAITING` when any delivery is `PENDING`, otherwise `FAILED`, including when there are no deliveries.
 - `email` is `null` without a fallback email record, `WAITING` for `PENDING`, `SENT`, and `FAILED` for `FAILED` or `EXPIRED`.
 - These responses are already limited to the signed-in parent's own children, so another parent never sees the status. Document the field in the [parent API handoff](../api/demo-1-parent-api.md). No route is added; existing polling refreshes the status.
 

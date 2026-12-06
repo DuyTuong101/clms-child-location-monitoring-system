@@ -347,7 +347,7 @@ describe('Fallback email and delivery status (e2e)', () => {
       );
     });
 
-    it('shows the delivery of a GPS loss warning on the profile', async () => {
+    it('shows the delivery of a monitoring interruption warning on the profile', async () => {
       configurePush();
       await startWithParents();
       await subscribe(fcmEndpoint('a-1'));
@@ -398,7 +398,7 @@ describe('Fallback email and delivery status (e2e)', () => {
       expect(pushSender.sent).toHaveLength(0);
     });
 
-    it('emails a GPS loss warning from the watchdog while the backend is stopped', async () => {
+    it('emails a monitoring interruption warning from the watchdog while the backend is stopped', async () => {
       configureEmail();
       await startWithParents();
       await monitorChildA();
@@ -522,6 +522,51 @@ describe('Fallback email and delivery status (e2e)', () => {
         workerRun,
       );
       vi.setSystemTime(start + 120_000);
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      expect(emailSender.sent).toHaveLength(0);
+    });
+
+    it('keeps a sent push as sent and emails none after that browser is removed', async () => {
+      configurePush();
+      configureEmail();
+      await startWithParents();
+      await subscribe(fcmEndpoint('a-1'));
+      await monitorChildA();
+      await sendPosition('outside', 0, outside);
+      await vi.waitFor(
+        async () =>
+          expect(await alertDelivery()).toEqual({ push: 'SENT', email: null }),
+        workerRun,
+      );
+
+      await client()
+        .delete('/notifications/subscriptions')
+        .set('Cookie', cookieA)
+        .send({ endpoint: fcmEndpoint('a-1') })
+        .expect(204);
+      await sendPosition('still-outside', 61_000, outside);
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      expect(await alertDelivery()).toEqual({ push: 'SENT', email: null });
+      expect(emailSender.sent).toHaveLength(0);
+    });
+
+    it('sends no email for a monitoring interruption that ended before the delivery timeout', async () => {
+      configurePush();
+      configureEmail();
+      await startWithParents();
+      await subscribe(fcmEndpoint('a-1'));
+      pushSender.status = 503;
+      await monitorChildA();
+      await sendPosition('inside', 0, inside);
+      await startWatchdog();
+      vi.setSystemTime(start + 6_000);
+      await vi.waitFor(
+        () => expect(pushSender.sent).toHaveLength(1),
+        workerRun,
+      );
+
+      await sendPosition('fresh', 30_000, inside);
+      vi.setSystemTime(start + 67_000);
       await new Promise((resolve) => setTimeout(resolve, 1_500));
       expect(emailSender.sent).toHaveLength(0);
     });
