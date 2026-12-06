@@ -1,4 +1,12 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -16,7 +24,10 @@ import {
   DatabaseBackupError,
   restoreDatabase,
 } from '../src/database/database-backup.js';
-import { SqliteDatabase } from '../src/database/sqlite-database.js';
+import {
+  currentSchemaVersion,
+  SqliteDatabase,
+} from '../src/database/sqlite-database.js';
 import {
   PushSender,
   type PushMessage,
@@ -114,13 +125,18 @@ describe('Database backup and restore (e2e)', () => {
   }
 
   async function signIn() {
-    const response = await client().post('/auth/login').send(parent).expect(200);
+    const response = await client()
+      .post('/auth/login')
+      .send(parent)
+      .expect(200);
     return readSessionCookie(response).split(';')[0];
   }
 
   function sendPosition(eventId: string, offset: number, point: object) {
     vi.setSystemTime(start + offset);
-    return client().post(webhookPath).send(gpsReport(eventId, offset, point));
+    return client()
+      .post(webhookPath)
+      .send(gpsReport(eventId, offset, point));
   }
 
   function deliveryStates(connection: DatabaseSync) {
@@ -167,23 +183,42 @@ describe('Database backup and restore (e2e)', () => {
       .expect(200);
     await sendPosition('exit', 0, outside).expect(204);
     await vi.waitFor(() => {
-      expect(
-        deliveryStates(app!.get(SqliteDatabase).connection),
-      ).toEqual([{ status: 'PENDING', attempts: 1 }]);
+      expect(deliveryStates(app!.get(SqliteDatabase).connection)).toEqual([
+        { status: 'PENDING', attempts: 1 },
+      ]);
     });
   }
 
   async function readParentView(sessionCookie: string) {
     const read = async (path: string) =>
-      (
-        await client().get(path).set('Cookie', sessionCookie).expect(200)
-      ).body as unknown;
+      (await client().get(path).set('Cookie', sessionCookie).expect(200))
+        .body as unknown;
     return {
       children: await read('/children'),
       pairing: await read(`/children/${childId}/pairing`),
       geofence: await read(`/children/${childId}/geofence`),
       alerts: await read('/notifications/alerts'),
     };
+  }
+
+  async function readLatestLon(sessionCookie: string) {
+    const response = await client()
+      .get(`/children/${childId}/location`)
+      .set('Cookie', sessionCookie)
+      .expect(200);
+    return (response.body as { location: { lon: number } | null }).location
+      ?.lon;
+  }
+
+  function databaseFiles() {
+    return readdirSync(directory)
+      .filter((name) => name.startsWith('demo.sqlite'))
+      .sort();
+  }
+
+  async function stopApp() {
+    await app!.close();
+    app = undefined;
   }
 
   function loseDatabase() {
@@ -198,11 +233,11 @@ describe('Database backup and restore (e2e)', () => {
       return {
         integrity: backup.prepare('PRAGMA integrity_check').get(),
         alerts: backup
-          .prepare('SELECT child_profile_id AS childId, lon FROM child_open_geofence_alerts')
+          .prepare(
+            'SELECT child_profile_id AS childId, lon FROM child_open_geofence_alerts',
+          )
           .all(),
-        latest: backup
-          .prepare('SELECT lon FROM child_latest_locations')
-          .all(),
+        latest: backup.prepare('SELECT lon FROM child_latest_locations').all(),
         deliveries: deliveryStates(backup),
       };
     } finally {
@@ -266,9 +301,9 @@ describe('Database backup and restore (e2e)', () => {
     it('refuses when there is no database to back up', () => {
       const outPath = join(directory, 'empty.sqlite');
 
-      expect(() =>
-        backupDatabase({ databasePath, outPath }),
-      ).toThrow(DatabaseBackupError);
+      expect(() => backupDatabase({ databasePath, outPath })).toThrow(
+        DatabaseBackupError,
+      );
       expect(existsSync(databasePath)).toBe(false);
       expect(existsSync(outPath)).toBe(false);
     });
@@ -298,10 +333,147 @@ describe('Database backup and restore (e2e)', () => {
       expect(after.alerts).toHaveLength(1);
 
       vi.setSystemTime(start + 6_000);
-      await vi.waitFor(() => {
-        expect(sender.sent).toHaveLength(1);
-      }, { timeout: 3_000 });
+      await vi.waitFor(
+        () => {
+          expect(sender.sent).toHaveLength(1);
+        },
+        { timeout: 3_000 },
+      );
       expect(sender.sent[0].target.endpoint).toBe(subscription.endpoint);
+    });
+
+    it('refuses while the API has the database open and leaves it unchanged', async () => {
+      await monitorWithOpenAlert();
+      const backupPath = join(directory, 'backups', 'running.sqlite');
+      backupDatabase({ databasePath, outPath: backupPath });
+      await sendPosition('after-backup', 1_000, fartherOutside).expect(204);
+      const filesBefore = databaseFiles();
+
+      expect(() =>
+        restoreDatabase({ databasePath, backupPath, now: new Date(start) }),
+      ).toThrow(/Stop the API and the watchdog/);
+
+      expect(databaseFiles()).toEqual(filesBefore);
+      expect(await readLatestLon(cookie)).toBe(fartherOutside.lon);
+    });
+
+    describe('with the API stopped', () => {
+      let backupPath: string;
+      let current: Buffer;
+
+      beforeEach(async () => {
+        await monitorWithOpenAlert();
+        backupPath = join(directory, 'backups', 'good.sqlite');
+        backupDatabase({ databasePath, outPath: backupPath });
+        await sendPosition('after-backup', 1_000, fartherOutside).expect(204);
+        await stopApp();
+        current = readFileSync(databasePath);
+      });
+
+      function writeBackup(name: string, prepare: (path: string) => void) {
+        const path = join(directory, 'backups', name);
+        prepare(path);
+        return path;
+      }
+
+      function withSchemaVersion(version: number) {
+        return (path: string) => {
+          copyFileSync(backupPath, path);
+          const database = new DatabaseSync(path);
+          try {
+            database.exec(`PRAGMA user_version = ${version}`);
+          } finally {
+            database.close();
+          }
+        };
+      }
+
+      it.each([
+        [
+          'a file that is not a SQLite database',
+          (path: string) => writeFileSync(path, 'not a database'),
+        ],
+        [
+          'a damaged database',
+          (path: string) => {
+            const bytes = readFileSync(backupPath);
+            writeFileSync(path, bytes.subarray(0, bytes.length / 2));
+          },
+        ],
+        [
+          'a SQLite database that CLMS never created',
+          (path: string) => new DatabaseSync(path).close(),
+        ],
+        [
+          'a backup from a newer CLMS version',
+          withSchemaVersion(currentSchemaVersion + 1),
+        ],
+        ['a backup path that does not exist', () => undefined],
+      ])('refuses %s and keeps the current database', (_label, prepare) => {
+        const untrusted = writeBackup('untrusted.sqlite', prepare);
+
+        expect(() =>
+          restoreDatabase({
+            databasePath,
+            backupPath: untrusted,
+            now: new Date(start),
+          }),
+        ).toThrow(DatabaseBackupError);
+
+        expect(databaseFiles()).toEqual(['demo.sqlite']);
+        expect(readFileSync(databasePath).equals(current)).toBe(true);
+      });
+
+      it('keeps the replaced database beside the restored one', async () => {
+        const now = new Date('2026-12-06T14:30:00.000Z');
+        const replacedPath = `${databasePath}.replaced-20261206T143000Z`;
+
+        expect(restoreDatabase({ databasePath, backupPath, now })).toEqual({
+          replacedPath,
+        });
+
+        expect(databaseFiles()).toEqual([
+          'demo.sqlite',
+          'demo.sqlite.replaced-20261206T143000Z',
+        ]);
+        expect(readFileSync(replacedPath).equals(current)).toBe(true);
+        await startApp();
+        expect(await readLatestLon(await signIn())).toBe(outside.lon);
+      });
+
+      it('replaces a database that can no longer be read', async () => {
+        writeFileSync(databasePath, 'damaged beyond use');
+
+        expect(
+          restoreDatabase({ databasePath, backupPath, now: new Date(start) })
+            .replacedPath,
+        ).toBe(`${databasePath}.replaced-20260101T000000Z`);
+
+        await startApp();
+        expect(await readLatestLon(await signIn())).toBe(outside.lon);
+      });
+
+      it('accepts a backup from an older CLMS version', async () => {
+        const older = writeBackup(
+          'older.sqlite',
+          withSchemaVersion(currentSchemaVersion - 1),
+        );
+
+        restoreDatabase({
+          databasePath,
+          backupPath: older,
+          now: new Date(start),
+        });
+
+        const restored = new DatabaseSync(databasePath, { readOnly: true });
+        try {
+          expect(restored.prepare('PRAGMA user_version').get()).toEqual({
+            user_version: currentSchemaVersion - 1,
+          });
+        } finally {
+          restored.close();
+        }
+      });
     });
   });
 });

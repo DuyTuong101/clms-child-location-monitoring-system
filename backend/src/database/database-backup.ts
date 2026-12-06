@@ -10,10 +10,21 @@ import {
 } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { currentSchemaVersion } from './sqlite-database.js';
 
 export class DatabaseBackupError extends Error {}
 
 const busyTimeoutMs = 5000;
+const databaseCompanions = ['', '-wal', '-shm'];
+const sqliteBusy = 5;
+const sqliteLocked = 6;
+
+export function backupTimestamp(now: Date): string {
+  return now
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}/, '');
+}
 
 function syncFile(path: string): void {
   const descriptor = openSync(path, 'r+');
@@ -59,9 +70,85 @@ export interface RestoreResult {
   replacedPath: string | null;
 }
 
+function prepareStaging(backupPath: string, stagingPath: string): void {
+  if (!existsSync(backupPath)) {
+    throw new DatabaseBackupError(`No backup exists at ${backupPath}.`);
+  }
+  copyFileSync(backupPath, stagingPath);
+  let staging: DatabaseSync | undefined;
+  try {
+    staging = new DatabaseSync(stagingPath);
+    const { integrity_check: integrity } = staging
+      .prepare('PRAGMA integrity_check')
+      .get() as { integrity_check: string };
+    const version = Number(
+      staging.prepare('PRAGMA user_version').get()?.user_version,
+    );
+    if (integrity !== 'ok') {
+      throw new DatabaseBackupError(`${backupPath} is damaged.`);
+    }
+    if (version < 1 || version > currentSchemaVersion) {
+      throw new DatabaseBackupError(
+        `${backupPath} is not a CLMS database this backend can restore.`,
+      );
+    }
+    if (
+      staging
+        .prepare(
+          "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'parent_sessions'",
+        )
+        .get()
+    ) {
+      staging.exec('DELETE FROM parent_sessions');
+    }
+  } catch (error) {
+    if (error instanceof DatabaseBackupError) {
+      throw error;
+    }
+    throw new DatabaseBackupError(
+      `${backupPath} is not a readable SQLite database.`,
+    );
+  } finally {
+    staging?.close();
+  }
+  syncFile(stagingPath);
+}
+
+function isBusy(error: unknown): boolean {
+  const code = (error as { errcode?: unknown }).errcode;
+  return code === sqliteBusy || code === sqliteLocked;
+}
+
+function ensureUnused(databasePath: string): void {
+  let database: DatabaseSync | undefined;
+  try {
+    database = new DatabaseSync(databasePath, { timeout: 0 });
+    database.exec('PRAGMA locking_mode = EXCLUSIVE');
+    database.exec('BEGIN EXCLUSIVE');
+    database.exec('COMMIT');
+  } catch (error) {
+    if (isBusy(error)) {
+      throw new DatabaseBackupError(
+        'The database is in use. Stop the API and the watchdog, then restore again.',
+      );
+    }
+  } finally {
+    database?.close();
+  }
+}
+
+function moveAside(databasePath: string, replacedPath: string): void {
+  for (const suffix of databaseCompanions) {
+    if (existsSync(`${databasePath}${suffix}`)) {
+      renameSync(`${databasePath}${suffix}`, `${replacedPath}${suffix}`);
+    }
+  }
+}
+
 export function restoreDatabase({
   databasePath,
   backupPath,
+  now,
 }: {
   databasePath: string;
   backupPath: string;
@@ -70,16 +157,15 @@ export function restoreDatabase({
   const stagingPath = `${databasePath}.restoring`;
   mkdirSync(dirname(databasePath), { recursive: true });
   try {
-    copyFileSync(backupPath, stagingPath);
-    const staging = new DatabaseSync(stagingPath);
-    try {
-      staging.exec('DELETE FROM parent_sessions');
-    } finally {
-      staging.close();
+    prepareStaging(backupPath, stagingPath);
+    let replacedPath: string | null = null;
+    if (existsSync(databasePath)) {
+      ensureUnused(databasePath);
+      replacedPath = `${databasePath}.replaced-${backupTimestamp(now)}`;
+      moveAside(databasePath, replacedPath);
     }
-    syncFile(stagingPath);
     renameSync(stagingPath, databasePath);
-    return { replacedPath: null };
+    return { replacedPath };
   } finally {
     rmSync(stagingPath, { force: true });
   }

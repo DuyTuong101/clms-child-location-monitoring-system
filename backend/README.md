@@ -57,6 +57,31 @@ explains.
 npm run start:watchdog
 ```
 
+## Back up and restore the database
+
+Run both commands from `backend/` after `npm run build`, with the same
+`CLMS_DB_PATH` as the API and the watchdog. The
+[SCRUM-36 spec](../docs/specs/scrum-36-database-backup-restore.md#restore)
+describes what each step checks and what a restore loses.
+
+Back up while the API and the watchdog keep running. The backup goes to
+`.data/backups/clms-<UTC time>.sqlite` unless `--out` names another file. Copy
+it off the demo laptop. It is as sensitive as the database, so keep
+`CLMS_MFA_ENCRYPTION_KEY` separately.
+
+```bash
+npm run demo:backup-database -- --out <path>
+```
+
+To restore, stop the API and the watchdog first, because restore refuses while
+any process has the database open. Then start both again; every parent signs in
+again. The replaced database stays beside the restored one as
+`<database>.replaced-<UTC time>`.
+
+```bash
+npm run demo:restore-database -- --from <path>
+```
+
 ## Work on the backend
 
 - Run `npm run test:e2e` from `backend/` to check API behavior. See the [Backend CI workflow](../.github/workflows/backend-ci.yml) for the full check sequence.
