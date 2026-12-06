@@ -344,6 +344,17 @@ export class ChildGeofences {
     }
   }
 
+  holdForRemovedPosition(childId: string): void {
+    if (!this.database.connection.isTransaction) {
+      throw new Error(
+        'A removed position must be held in the transaction that removes it.',
+      );
+    }
+    this.holdForGpsJump(childId);
+    this.closeAlert(childId);
+    this.endInterruption(childId);
+  }
+
   holdForGpsJump(childId: string): void {
     this.database.connection
       .prepare(

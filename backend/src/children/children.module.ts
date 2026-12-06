@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { AuditedRead } from '../audit/audited.js';
 import { CHILDREN_ROUTE } from '../configure-http.js';
 import { DatabaseModule, SqliteDatabase } from '../database/sqlite-database.js';
+import { GeofencesModule } from '../geofences/geofences.module.js';
 import { ChildPairingController, ChildPairings } from './child-pairing.js';
 
 type ChildProfile = {
@@ -122,7 +123,7 @@ class ChildrenController {
 }
 
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, GeofencesModule],
   controllers: [ChildrenController, ChildPairingController],
   providers: [ChildProfiles, ChildPairings],
 })

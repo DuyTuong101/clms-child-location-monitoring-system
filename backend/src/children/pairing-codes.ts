@@ -14,6 +14,10 @@ export const pairingBody = z.strictObject({
     .regex(new RegExp(`^[${alphabet}]{${codeLength}}$`)),
 });
 
+export const unpairingBody = z.strictObject({
+  deviceId: z.string().min(1).max(200),
+});
+
 export function digestPairingCode(code: string): string {
   return createHash('sha256').update(code).digest('hex');
 }
