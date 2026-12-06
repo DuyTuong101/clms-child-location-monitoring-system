@@ -68,6 +68,7 @@ function pem(label: string, der: Buffer): string {
 
 export function createLoopbackCertificate(
   now = Date.now(),
+  serial = randomBytes(16),
 ): LoopbackCertificate {
   const { publicKey, privateKey } = generateKeyPairSync('ec', {
     namedCurve: 'prime256v1',
@@ -81,8 +82,8 @@ export function createLoopbackCertificate(
       ),
     ),
   );
-  const serial = randomBytes(16);
-  serial[0] &= 0x7f;
+  const serialNumber = Buffer.from(serial);
+  serialNumber[0] = (serialNumber[0] & 0x7f) | 0x01;
   const addressBytes = Buffer.from(loopbackAddress.split('.').map(Number));
   const extensions = element(
     0xa3,
@@ -100,7 +101,7 @@ export function createLoopbackCertificate(
   );
   const toBeSigned = sequence(
     element(0xa0, integer(Buffer.from([2]))),
-    integer(serial),
+    integer(serialNumber),
     signatureAlgorithm,
     name,
     sequence(utcTime(now - validityMs), utcTime(now + validityMs)),
