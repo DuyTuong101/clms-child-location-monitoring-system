@@ -417,6 +417,24 @@ Verified locally on Node.js 22.23.2 on `main` `8798cea` merged into the SCRUM-38
 
 See the [SCRUM-38 spec](../specs/scrum-38-audit-retention.md) for scope and decisions. [SCRUM-38](https://clms-ase.atlassian.net/browse/SCRUM-38) tracks acceptance.
 
+## SCRUM-36 database backup and restore
+
+Verified locally on Node.js 22.23.2 on Windows 11 with isolated SQLite files. With SCRUM-38 (`27caed7`) merged in, backend lint, typecheck, 78 unit tests, 269 HTTP E2E tests, and build passed. The E2E run included [15 backup and restore tests](../../backend/test/database-backup.e2e-spec.ts). The backup, restore, in-use, untrusted-backup, replaced-database, and unopenable-path tests failed before their implementation. The crash-leftover test passed on first run and guards the WAL recovery during the lock check.
+
+The rehearsal used the compiled API and watchdog as two processes on port 3136, a fresh rehearsal database, two fictitious parents, seeded profiles, a pairing code from the operator command, and the Arduino webhook reporting once per second.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Backup while running | With monitoring on, an open out-of-area alert, and GPS reports every second, `npm run demo:backup-database -- --out <path>` exited `0` in about 0.6 s and printed the database and backup paths. All six reports in the window around the backup returned `204`. `/health` stayed `{"status":"ok","watchdog":"running"}`. |
+| Pass | Backup refusals | A second backup to the same file printed that it already exists and exited `1`. A backup with no database at `CLMS_DB_PATH` exited `1` and created no file. Invalid arguments printed the usage and exited `1`. |
+| Pass | Restore refused while running | With the API and watchdog running, `npm run demo:restore-database -- --from <path>` printed `The database is in use. Stop the API and the watchdog, then restore again.` and exited `1`, leaving the database, `-wal`, and `-shm` files in place. With only the watchdog running it refused the same way. |
+| Pass | Restore after data loss | With both processes stopped and the database, `-wal`, and `-shm` files deleted, restore exited `0` and printed that no database existed before. After both processes started again, `/health` returned `{"status":"ok","watchdog":"running"}`. The parent's child profile, pairing, geofence, and monitoring setting read back exactly as before the backup. |
+| Pass | Open alerts after restore | The restored positions were stale, so the geofence result was `UNKNOWN` and the watchdog opened a monitoring interruption warning. The next outside report showed the same out-of-area alert, with the same ID, as before the backup. In the HTTP E2E test, the pending notification delivery was sent after the restart. |
+| Pass | Sessions after restore | A cookie revoked by sign-out after the backup, and a cookie issued after the backup, both returned `401`. The parent signed in again with the same password. |
+| Pass | Restore over an existing database | With both processes stopped, restore kept the replaced database as `<database>.replaced-<UTC time>` with its `-shm` file and printed that path. |
+
+See the [SCRUM-36 spec](../specs/scrum-36-database-backup-restore.md) for the backup method, restore steps, and what a restore loses. [SCRUM-36](https://clms-ase.atlassian.net/browse/SCRUM-36) tracks acceptance.
+
 ## SCRUM-34 unpair or replace a child's device
 
 Verified locally on Node.js 22.23.2 with isolated SQLite files after merging `main` `27caed7` (SCRUM-38 took migration 14, so widening the audit actions is migration 15). Backend lint, typecheck, 78 unit tests, 266 HTTP E2E tests, and build passed. The E2E run included [12 unpairing tests](../../backend/test/device-unpairing.e2e-spec.ts). Each behavior test failed before its implementation, except the replacement tests, which passed as soon as the pairing delete existed because the existing cascade removes the stored position. Frontend `4321f3e` from [CLMS-FE PR #25](https://github.com/giabao182/CLMS-FE/pull/25), which this branch pins, passed lint, 39 unit tests, typecheck, build, and the SCRUM-13 to SCRUM-23, SCRUM-32, and SCRUM-34 browser suites against this backend.
