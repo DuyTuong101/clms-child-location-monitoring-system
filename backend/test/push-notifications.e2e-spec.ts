@@ -1016,7 +1016,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
     vi.setSystemTime(start + 1000);
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 13,
+      user_version: 15,
     });
     await vi.waitFor(() => {
       expect(
@@ -1059,7 +1059,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
 
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 13,
+      user_version: 15,
     });
     await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
     await monitorChildA();

@@ -84,7 +84,7 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 | GPS quality near the boundary | Decide how to use accuracy or unreliable-location indicators when Cloud metadata is available. Arduino IoT Remote sends none today, so [SCRUM-30](scrum-30-gps-jumps.md) checks only implied speed. |
 | Response time after GPS loss | Decided in [SCRUM-23](scrum-23-gps-loss-warnings.md): a separate watchdog stores a warning within one second of the five-second expiry and of activation without a usable location, and pushes it, retrying failed sends through the SCRUM-24 delivery worker. |
 | Multi-factor authentication (SEC1) | Decided in [SCRUM-32](scrum-32-two-step-verification.md): optional two-step verification for each parent, with authenticator codes and single-use recovery codes. Wrong codes count toward the SCRUM-25 sign-in limit. The two rehearsal parents keep it off. Making it mandatory remains out of scope. |
-| Audit logging (SEC1) | Decided in [SCRUM-26](scrum-26-audit-records.md): SQLite audit records for geofence, monitoring, and pairing attempts, read by operators with a local command. A retention and deletion policy remains open. |
+| Audit logging (SEC1) | Decided in [SCRUM-26](scrum-26-audit-records.md): SQLite audit records for geofence, monitoring, and pairing attempts, read by operators with a local command. Decided in [SCRUM-38](scrum-38-audit-retention.md): rejected reads of a child's profile, pairing, location, and geofence are recorded too, and an operator command deletes audit records older than 90 days. Retention of other data remains out of scope. |
 
 ### Requirement Traceability
 

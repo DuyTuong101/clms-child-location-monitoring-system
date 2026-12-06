@@ -7,7 +7,12 @@ export type AuditAction =
   | 'PAIRING_UNPAIR'
   | 'MONITORING_ENABLE'
   | 'MONITORING_DISABLE'
-  | 'MONITORING_UPDATE';
+  | 'MONITORING_UPDATE'
+  | 'PROFILE_READ'
+  | 'PAIRING_READ'
+  | 'LOCATION_READ'
+  | 'GEOFENCE_READ';
+export type AuditReadAction = Extract<AuditAction, `${string}_READ`>;
 export type AuditOutcome = 'SUCCEEDED' | 'REJECTED' | 'FAILED';
 
 export type AuditRecord = {
@@ -28,7 +33,10 @@ export type AuditRecordFilter = { childId?: string; limit?: number };
 
 type AuditRecordRow = Omit<AuditRecord, 'occurredAt'> & { occurredAt: number };
 
+export type AuditRecordDeletion = { removed: number; cutoff: string };
+
 export const defaultAuditRecordLimit = 100;
+export const auditRetentionDays = 90;
 export const maxAuditChildIdLength = 200;
 
 function outcomeOf(status: number): AuditOutcome {
@@ -82,4 +90,15 @@ export function readAuditRecords(
     ...row,
     occurredAt: new Date(row.occurredAt).toISOString(),
   }));
+}
+
+export function deleteExpiredAuditRecords(
+  database: SqliteDatabase,
+  now: number,
+): AuditRecordDeletion {
+  const cutoff = now - auditRetentionDays * 24 * 60 * 60 * 1000;
+  const { changes } = database.connection
+    .prepare('DELETE FROM audit_records WHERE occurred_at < ?')
+    .run(cutoff);
+  return { removed: Number(changes), cutoff: new Date(cutoff).toISOString() };
 }

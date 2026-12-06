@@ -63,7 +63,7 @@ Run the backend lint, typecheck, unit tests, HTTP E2E tests, and build. Record o
 
 - Audit records for sign-in, sign-out, registration, profile renames, pairing code issuance, and GPS ingestion.
 - A parent or administrator interface for audit records.
-- Retention limits, deletion, export, and tamper evidence. These remain part of the SEC1 retention policy follow-up in the [Demo 1 open decisions](clms-demo-1.md#open-decisions-and-verification).
+- Retention limits, deletion, export, and tamper evidence. [SCRUM-38](scrum-38-audit-retention.md) decides retention and deletion.
 - Recording requests rejected before authentication.
 
 ## Further Notes

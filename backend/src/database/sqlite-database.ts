@@ -222,7 +222,7 @@ const migrations = [
     occurred_at INTEGER NOT NULL,
     actor_parent_id TEXT NOT NULL,
     child_id TEXT NOT NULL CHECK (length(child_id) <= 200),
-    action TEXT NOT NULL CHECK (action IN ('GEOFENCE_SAVE', 'PAIRING_REDEEM', 'PAIRING_UNPAIR', 'MONITORING_ENABLE', 'MONITORING_DISABLE', 'MONITORING_UPDATE')),
+    action TEXT NOT NULL CHECK (action IN ('GEOFENCE_SAVE', 'PAIRING_REDEEM', 'MONITORING_ENABLE', 'MONITORING_DISABLE', 'MONITORING_UPDATE', 'PROFILE_READ', 'PAIRING_READ', 'LOCATION_READ', 'GEOFENCE_READ')),
     outcome TEXT NOT NULL CHECK (outcome IN ('SUCCEEDED', 'REJECTED', 'FAILED')),
     status INTEGER NOT NULL CHECK (status BETWEEN 100 AND 599)
   ) STRICT;
@@ -230,6 +230,21 @@ const migrations = [
     SELECT id, occurred_at, actor_parent_id, child_id, action, outcome, status FROM audit_records ORDER BY rowid;
   DROP TABLE audit_records;
   ALTER TABLE audit_records_v14 RENAME TO audit_records;
+  CREATE INDEX audit_records_by_time ON audit_records (occurred_at);
+  CREATE INDEX audit_records_by_child ON audit_records (child_id, occurred_at);`,
+  `CREATE TABLE audit_records_v15 (
+    id TEXT PRIMARY KEY NOT NULL,
+    occurred_at INTEGER NOT NULL,
+    actor_parent_id TEXT NOT NULL,
+    child_id TEXT NOT NULL CHECK (length(child_id) <= 200),
+    action TEXT NOT NULL CHECK (action IN ('GEOFENCE_SAVE', 'PAIRING_REDEEM', 'PAIRING_UNPAIR', 'MONITORING_ENABLE', 'MONITORING_DISABLE', 'MONITORING_UPDATE', 'PROFILE_READ', 'PAIRING_READ', 'LOCATION_READ', 'GEOFENCE_READ')),
+    outcome TEXT NOT NULL CHECK (outcome IN ('SUCCEEDED', 'REJECTED', 'FAILED')),
+    status INTEGER NOT NULL CHECK (status BETWEEN 100 AND 599)
+  ) STRICT;
+  INSERT INTO audit_records_v15 (id, occurred_at, actor_parent_id, child_id, action, outcome, status)
+    SELECT id, occurred_at, actor_parent_id, child_id, action, outcome, status FROM audit_records ORDER BY rowid;
+  DROP TABLE audit_records;
+  ALTER TABLE audit_records_v15 RENAME TO audit_records;
   CREATE INDEX audit_records_by_time ON audit_records (occurred_at);
   CREATE INDEX audit_records_by_child ON audit_records (child_id, occurred_at);`,
 ];

@@ -78,7 +78,7 @@ The record identifying the **child profile** and reported position that opened a
 
 **Audit record**
 
-The operator-only record of one signed-in parent's attempt to change a **geofence**, a **pairing**, or **monitoring**, naming the parent, the targeted **child profile**, the action, the time, and the outcome.
+The operator-only record of one signed-in parent's attempt to change a **geofence**, a **pairing**, or **monitoring**, or of a rejected attempt to read a **child profile** or its **pairing**, location, or **geofence**, naming the parent, the targeted **child profile**, the action, the time, and the outcome. It is kept for a limited retention period.
 
 **Push subscription**
 

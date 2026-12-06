@@ -472,7 +472,7 @@ describe('Device unpairing and replacement (e2e)', () => {
             occurred_at INTEGER NOT NULL,
             actor_parent_id TEXT NOT NULL,
             child_id TEXT NOT NULL CHECK (length(child_id) <= 200),
-            action TEXT NOT NULL CHECK (action IN ('GEOFENCE_SAVE', 'PAIRING_REDEEM', 'MONITORING_ENABLE', 'MONITORING_DISABLE', 'MONITORING_UPDATE')),
+            action TEXT NOT NULL CHECK (action IN ('GEOFENCE_SAVE', 'PAIRING_REDEEM', 'MONITORING_ENABLE', 'MONITORING_DISABLE', 'MONITORING_UPDATE', 'PROFILE_READ', 'PAIRING_READ', 'LOCATION_READ', 'GEOFENCE_READ')),
             outcome TEXT NOT NULL CHECK (outcome IN ('SUCCEEDED', 'REJECTED', 'FAILED')),
             status INTEGER NOT NULL CHECK (status BETWEEN 100 AND 599)
           ) STRICT;
@@ -481,7 +481,7 @@ describe('Device unpairing and replacement (e2e)', () => {
           ALTER TABLE audit_records_previous RENAME TO audit_records;
           CREATE INDEX audit_records_by_time ON audit_records (occurred_at);
           CREATE INDEX audit_records_by_child ON audit_records (child_id, occurred_at);
-          PRAGMA user_version = 13;`);
+          PRAGMA user_version = 14;`);
       } finally {
         downgraded.close();
       }
