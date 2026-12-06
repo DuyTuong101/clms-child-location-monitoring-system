@@ -25,10 +25,10 @@ const vietnamParts = new Intl.DateTimeFormat('en-US', {
 });
 
 export function displayTime(time: number): string {
-  const part = Object.fromEntries(
+  const parts = Object.fromEntries(
     vietnamParts
       .formatToParts(new Date(time))
       .map(({ type, value }) => [type, value]),
   );
-  return `${part.day} ${months[Number(part.month) - 1]} ${part.year}, ${part.hour}:${part.minute}:${part.second}`;
+  return `${parts.day} ${months[Number(parts.month) - 1]} ${parts.year}, ${parts.hour}:${parts.minute}:${parts.second}`;
 }

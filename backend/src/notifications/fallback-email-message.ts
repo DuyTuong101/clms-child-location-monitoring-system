@@ -17,7 +17,10 @@ function mapLink(lat: number, lon: number): string {
   return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}`;
 }
 
-function positionLines(label: string, event: FallbackEmailEvent): string[] {
+function positionParagraphs(
+  label: string,
+  event: FallbackEmailEvent,
+): string[] {
   const { lat, lon } = event;
   if (lat === null || lon === null) {
     return [];
@@ -39,7 +42,7 @@ export function fallbackEmailMessage(
       subject: `CLMS: ${childName} is outside the allowed area`,
       text: [
         `${childName} was outside the allowed area${reportedAt}.`,
-        ...positionLines('Location when the alert started', event),
+        ...positionParagraphs('Location when the alert started', event),
         'CLMS could not deliver this alert to your browser.',
         profile,
       ].join('\n\n'),
@@ -54,7 +57,7 @@ export function fallbackEmailMessage(
     subject: `CLMS: location updates stopped for ${childName}`,
     text: [
       `Location updates for ${childName} stopped. ${lastUpdate}`,
-      ...positionLines('Last known location', event),
+      ...positionParagraphs('Last known location', event),
       `CLMS cannot tell where ${childName} is now.`,
       'CLMS could not deliver this warning to your browser.',
       profile,

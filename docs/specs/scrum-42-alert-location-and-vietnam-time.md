@@ -92,7 +92,7 @@ Open <child name>'s profile: <link>
 ### Documents
 
 - SCRUM-35 user story 10 and its email content, SCRUM-23's warning payload and body, and SCRUM-22's time format point here. This spec is the authority for the display time format and for location in notifications.
-- The 1.3.3 and 1.5 rows of the [safety argument](../safety/demo-1-safety-argument.md) cite these results.
+- The 1.3.3, 1.5, and SR1(c) rows of the [safety argument](../safety/demo-1-safety-argument.md) cite these results.
 
 ## Testing Decisions
 
@@ -101,10 +101,10 @@ Test behavior at the HTTP boundary and in the browser. Observe red before green 
 1. **Backend HTTP E2E**, in the existing [fallback email suite](../../backend/test/fallback-email.e2e-spec.ts) and [GPS-loss warning suite](../../backend/test/gps-loss-warnings.e2e-spec.ts), with the recording `EmailSender` and scripted `PushSender` stubs.
    - The alert email body has the Vietnam time, the coordinates, and the map link.
    - The warning email body has the Vietnam time of the last update, the last known coordinates, and the map link; a warning with no accepted position has neither.
-   - The warning push payload carries `lat` and `lon` from the last accepted position, and null without one. A report accepted after the warning closes does not change a stored warning's position.
+   - The warning push payload carries `lat` and `lon` from the last accepted position, and null without one.
    - The time format at a month and year boundary, `Sep`, and an hour after 12, observed through email bodies.
    - Migration: an upgrade from the previous schema keeps an open warning and fills its position when the latest location matches.
-2. **CLMS-FE unit tests** in `tests/demo-1.test.mjs`: the formatter's output for those boundary times and for an unreadable value, and the scan that every page time uses it.
+2. **CLMS-FE unit tests** in `tests/demo-1.test.mjs`: the formatter's output for those boundary times and for an unreadable value, and a source scan that finds no other date formatting in `src`.
 3. **Browser smoke**: the SCRUM-22 and SCRUM-23 suites assert the new notification bodies through the bundled `/sw.js`. Suites that read page times, such as SCRUM-14, SCRUM-16, SCRUM-17, SCRUM-23, SCRUM-34, and SCRUM-35, keep passing with the new format.
 4. Run the backend lint, typecheck, unit, E2E, and build, plus the frontend lint, unit tests, build, and every browser suite in its README. Record results in the [acceptance checklist](../acceptance/clms-demo-1.md).
 
