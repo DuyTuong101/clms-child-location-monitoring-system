@@ -103,10 +103,18 @@ Responses use `Cache-Control: no-store` and omit credentials from JSON bodies. T
 
 ## Read audit records
 
-Geofence saves, monitoring updates, and pairing redemptions by a signed-in parent each create an [audit record](../specs/scrum-26-audit-records.md). No parent route returns audit records. From `backend/`, run `npm run build`, then `npm run demo:audit-log -- [--child <child-id>] [--limit <n>]` against the API's `CLMS_DB_PATH`. The command prints the newest matching records, 100 by default, oldest first, one JSON object per line:
+Geofence saves, monitoring updates, and pairing redemptions by a signed-in parent each create an [audit record](../specs/scrum-26-audit-records.md). A signed-in parent's rejected read of `GET /children/<child-id>`, its pairing, location, or geofence also creates one, with action `PROFILE_READ`, `PAIRING_READ`, `LOCATION_READ`, or `GEOFENCE_READ` ([SCRUM-38](../specs/scrum-38-audit-retention.md)). Successful reads create none. No parent route returns audit records. From `backend/`, run `npm run build`, then `npm run demo:audit-log -- [--child <child-id>] [--limit <n>]` against the API's `CLMS_DB_PATH`. The command prints the newest matching records, 100 by default, oldest first, one JSON object per line:
 
 ```json
 {"id":"<record-id>","occurredAt":"2026-01-01T00:00:00.000Z","actorParentId":"<parent-id>","childId":"<child-id>","action":"MONITORING_DISABLE","outcome":"REJECTED","status":404}
 ```
 
 Invalid arguments print the usage and exit with status `1`. Like the other demo commands, it creates and migrates the SQLite file when `CLMS_DB_PATH` points to a missing or older database, so check the path before running it.
+
+Audit records are kept for 90 days. To delete older records, run `npm run demo:audit-prune` from `backend/` after a build against the same `CLMS_DB_PATH`. It takes no arguments and prints the number of deleted records and the cutoff time:
+
+```json
+{"removed":3,"cutoff":"2026-01-01T00:00:00.000Z"}
+```
+
+Records whose `occurredAt` is earlier than the cutoff are deleted. Any argument prints the usage and exits with status `1`. Nothing runs the command automatically.
