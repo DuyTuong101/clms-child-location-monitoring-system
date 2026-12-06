@@ -8,7 +8,7 @@
 
 ## Solution
 
-When no push for an alert or warning has been sent within the 60-second **delivery timeout**, or nothing is left to try, CLMS sends one **fallback email** to the parent's account address through SMTP. The email names the child and the event and links to the child's profile, without coordinates. Both the backend and the watchdog run the email worker, so the email goes out while either process is down. The parent website shows a **delivery status** under each open alert and warning: whether the browser notification is waiting, sent, or failed, and whether the email is waiting, sent, or failed.
+When no push for an alert or warning has been sent within the 60-second **delivery timeout**, or nothing is left to try, CLMS sends one **fallback email** to the parent's account address through SMTP. The email names the child and the event and links to the child's profile. [SCRUM-42](scrum-42-alert-location-and-vietnam-time.md) later added the position. Both the backend and the watchdog run the email worker, so the email goes out while either process is down. The parent website shows a **delivery status** under each open alert and warning: whether the browser notification is waiting, sent, or failed, and whether the email is waiting, sent, or failed.
 
 ## User Stories
 
@@ -21,7 +21,7 @@ When no push for an alert or warning has been sent within the 60-second **delive
 7. As a parent, I want no email about an alert that closed or an interruption that ended before the email was due so that I never read a stale "is outside" message.
 8. As a parent, I want no email about an alert or warning older than an hour so that an upgrade or a long outage never mails old news.
 9. As a parent, I want the email to name my child, say what happened and when, and link to my child's profile so that I can act from my inbox.
-10. As a parent, I want the email to contain no coordinates so that my child's location never sits in an inbox.
+10. Superseded by [SCRUM-42](scrum-42-alert-location-and-vietnam-time.md): the email gives the position, as Answer 1.3.3 requires of an alert.
 11. As a parent, I want the email to go to my account email so that I need no extra setup.
 12. As a parent, I want only my own children's emails so that another parent never learns about my child.
 13. As a parent, I want to see under the alert whether the browser notification is waiting to send, sent, or failed so that I know whether my other devices were told.
@@ -75,7 +75,7 @@ When no push for an alert or warning has been sent within the 60-second **delive
 
 - Out-of-area alert. Subject: `CLMS: <child name> is outside the allowed area`. Body: `<child name> was outside the allowed area at <time>. CLMS could not deliver this alert to your browser. Open <child name>'s profile: <website>/dashboard/children/<child-id>`.
 - Warning. Subject: `CLMS: location updates stopped for <child name>`. Body: `Location updates for <child name> stopped. Last update <time>.` or `No location has been received.` when none was ever accepted, then `CLMS cannot tell where <child name> is now. CLMS could not deliver this warning to your browser. Open <child name>'s profile: <link>`.
-- Times read `YYYY-MM-DD HH:MM:SS UTC`. The alert time is the reported position's Cloud time. The child's display name is read at sending time. The email carries no coordinates.
+- The alert time is the reported position's Cloud time. The child's display name is read at sending time. [SCRUM-42](scrum-42-alert-location-and-vietnam-time.md) defines the time format and the position lines of both bodies.
 
 ### Parent API
 
@@ -102,7 +102,7 @@ Test behavior at the HTTP boundary and in the browser. Observe red before green 
    - Email retries: a transient refusal or thrown error retries with backoff, a `5xx` reply becomes `FAILED`, and `email` reports it.
    - Exactly once: two workers on one database, and a restart with a `PENDING` or claimed email, send one email per alert or warning.
    - Watchdog: with the backend closed, the watchdog alone sends a warning's email.
-   - Content: subject, body, recipient, and link match the decisions above, with no coordinates.
+   - Content: subject, body, recipient, and link match the decisions above.
    - Configuration: a partial or invalid email configuration fails start-up without echoing the value.
    - Migration: an upgrade from the previous schema version keeps existing deliveries and creates no email for alerts older than an hour.
 2. **Browser smoke** `tests/smoke-scrum-35.mjs` in CLMS-FE on the shared `demo-browser` harness: an alert's banner and the profile's warning notice show the status line and update when it changes. The SCRUM-22 and SCRUM-23 suites keep passing.

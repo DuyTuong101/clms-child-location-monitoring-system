@@ -68,7 +68,7 @@ Migration 12 adds the warning records and generalizes **notification deliveries*
 ### Push payload
 
 - Every push carries `kind`. Out-of-area alerts send `"OUT_OF_AREA"` with the SCRUM-22 fields unchanged.
-- Warnings send `{"kind":"GPS_LOSS","warningId":"<id>","childId":"<id>","childName":"Demo Child A","lastUpdatedAt":"<ISO>"}`, with `lastUpdatedAt` null when no position was ever accepted. Each message has TTL 3,600 s and urgency `high`, like alerts.
+- Warnings send `{"kind":"GPS_LOSS","warningId":"<id>","childId":"<id>","childName":"Demo Child A","lastUpdatedAt":"<ISO>"}`, with `lastUpdatedAt` null when no position was ever accepted. [SCRUM-42](scrum-42-alert-location-and-vietnam-time.md) adds `lat` and `lon`. Each message has TTL 3,600 s and urgency `high`, like alerts.
 
 ### Parent API
 
@@ -81,7 +81,7 @@ Migration 12 adds the warning records and generalizes **notification deliveries*
 
 ### Website
 
-- The service worker shows a `GPS_LOSS` push titled “Location updates stopped for <child name>”. The body is “Last update <time>. CLMS cannot tell where <child name> is now.”, or “No location has been received. CLMS cannot tell where <child name> is now.” when `lastUpdatedAt` is null. The time uses the profile timestamp format. It sets `tag` to the warning ID and `requireInteraction`, and a click opens the profile as for alerts. A push without `kind` is shown as an out-of-area alert.
+- The service worker shows a `GPS_LOSS` push titled “Location updates stopped for <child name>”. The body is “Last update <time>. CLMS cannot tell where <child name> is now.”, or “No location has been received. CLMS cannot tell where <child name> is now.” when `lastUpdatedAt` is null. [SCRUM-42](scrum-42-alert-location-and-vietnam-time.md) adds the last known position and defines the time format. It sets `tag` to the warning ID and `requireInteraction`, and a click opens the profile as for alerts. A push without `kind` is shown as an out-of-area alert.
 - The child profile shows a warning notice titled “Location updates stopped” beside the monitoring status, apart from the out-of-area alert in the alert bar. It repeats the push body and adds “Warning started <time>”. It shows while the latest snapshot has a `monitoringWarning` and hides when a refresh fails, which already shows its own retry notice. The existing `UNKNOWN` status and the “Last known location” label from SCRUM-12 and SCRUM-15 stay as they are.
 - The alert bar and the children overview are unchanged.
 
