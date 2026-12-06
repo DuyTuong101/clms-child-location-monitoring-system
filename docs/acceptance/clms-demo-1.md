@@ -506,8 +506,19 @@ Verified locally on Node.js 22.23.2 on Windows 11 with isolated SQLite files, a 
 | Pass | REL-1 and REL-2 regression | `npm run test:reliability` with seed 3799623516 over 10,000 cases: REL-1 10000/10000 and REL-2 4759/4759, both 100% against the 99.9% target. |
 | Pass | GPS latency regression | `npm run load:gps-latency -- --port 3135`: GPS-to-result p50 9.1 ms, p95 22.3 ms, p99 24.2 ms, and maximum 32.1 ms over 6,000 reports, and parent reads p95 21.4 ms, with no errors and 100 of 100 devices verified. |
 | Pass | Abuse load regression | `npm run load:abuse -- --port 3137`: GPS-to-result p95 23.0 ms, parent read p95 22.2 ms, and alert-to-push p95 29.1 ms and maximum 51.3 ms. There were no legitimate errors, every attack stream was answered as in the [SCRUM-39 run](#scrum-39-alerts-under-a-request-flood-during-gps-load), and 390 of 390 alerts were sent and pushed once. The run has no email configured, so the email worker stays idle. |
-| Pending | Real mail provider | Configure a real SMTP provider, turn off browser notifications for the rehearsal parent, let the phone leave the allowed area, and confirm one email arrives within about a minute. |
+| Pending | Real mail provider | Configure a real SMTP provider, turn off browser notifications for the rehearsal parent, let the phone leave the allowed area, and confirm one email arrives within about a minute. In a rehearsal on 2026-12-07 with a simulated device and no push subscription, Gmail SMTP accepted the alert's single fallback email on the first attempt, 2.7 s after the first outside report. The inbox, the website status, and a real phone remain unconfirmed. |
 | Pending | Integrated GitHub CI | Verify Backend CI on the PR and on the merged revision. |
+
+**Simulated mail provider rehearsal.** On 2026-12-07 the operator ran backend revision `b279195` on a Windows laptop with Node.js 22.23.2. The API and the watchdog were started with `npm run start:prod:env` and `npm run start:watchdog:env` and shared one `backend/.env`. SMTP was Gmail over implicit TLS (`smtps://`, `smtp.gmail.com:465`), signed in with an app password for a Google Workspace school account. That account was both the sender and the rehearsal parent's account email. Before the run, a nodemailer `verify()` against the same SMTP URL succeeded. No push keys were configured and no push subscription existed.
+
+The device was simulated, not a phone. It was paired through `npm run demo:issue-pairing-code` and the website. A local script posted Arduino-shaped webhook payloads with current `updated_at` values to `127.0.0.1:3000`. The circle geofence had a 49 m radius. Three reports at the center, two seconds apart, gave `INSIDE`. After a 6-second gap, 30 reports 349 m from the center, two seconds apart, gave `OUTSIDE` and opened an out-of-area alert.
+
+The `fallback_emails` table recorded the following, in UTC:
+
+- The alert's fallback email was created at 23:09:33.091 and recorded `SENT` on the first attempt at 23:09:35.267, about 2.7 s after the first outside report at 23:09:32.587. The alert had exactly one email record.
+- Two monitoring interruption warning emails were also recorded `SENT` on the first attempt. The first came because monitoring was enabled before any report. The second came because the 6-second gap exceeded the 5-second freshness window. Both are expected.
+
+`SENT` means the SMTP server accepted the message. The operator has not yet confirmed that the email reached the inbox or that the website showed "Browser notification: failed · Email sent". A real phone leaving the allowed area has not been run. The row stays `Pending` until both are done.
 
 A crash between the SMTP reply and recording it, or an SMTP server slower than the claim lease, can still send one email twice, as the spec's claiming decision describes. See the [SCRUM-35 spec](../specs/scrum-35-fallback-email.md). [SCRUM-35](https://clms-ase.atlassian.net/browse/SCRUM-35) tracks acceptance.
 
