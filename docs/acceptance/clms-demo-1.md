@@ -526,3 +526,21 @@ Reviewed the [Demo 1 safety argument](../safety/demo-1-safety-argument.md) on `m
 | Pass | Code inspection | Eleven paths were inspected. Ten hold, three of them with documented limits. The website's local expiry has two findings, which the user approved as [SCRUM-41](https://clms-ase.atlassian.net/browse/SCRUM-41). SR1(b) is `Partly met` until it is fixed. |
 
 See the [SCRUM-40 spec](../specs/scrum-40-safety-argument.md). [SCRUM-40](https://clms-ase.atlassian.net/browse/SCRUM-40) tracks acceptance.
+
+## SCRUM-41 website result expiry
+
+Verified locally on Node.js 22.23.2 on Windows 11 with isolated SQLite files and headless Chrome. Backend lint, typecheck, 78 unit tests, 312 HTTP E2E tests, and build passed. The E2E run checks `freshForMs` in the [GPS ingestion](../../backend/test/arduino-location.e2e-spec.ts), [geofence](../../backend/test/circular-geofence.e2e-spec.ts), and [push notification](../../backend/test/push-notifications.e2e-spec.ts) suites. Each new backend test failed before its implementation. CLMS-FE `c2ef86e` from [CLMS-FE PR #27](https://github.com/giabao182/CLMS-FE/pull/27) passed lint, typecheck, 42 unit tests, and build. Against CLMS-FE `e30824b`, the new browser suite failed as the [code inspection](../safety/demo-1-safety-argument.md#code-inspection-for-e3-and-e6) predicted: "Current location" expired about 1.93 s late, a stalled allowed-area read kept "Inside allowed area" 8.9 s late, and the dashboard banner stayed 1.97 s late.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Parent API | `freshForMs` read 5001 at age 0, 2 at 4,999 ms, and 1 at 5,000 ms, and `null` at 5,001 ms, for a `LAST_KNOWN` or `UNAVAILABLE` location, after a GPS jump, and for an `UNKNOWN` result or monitoring turned off. Both geofence `PUT` routes and every open alert carry it. No other field changed. |
+| Pass | Deadline from the send time | The API client turns `freshForMs` into a deadline from the time it sends the request, with or without a `Date` header. A deadline already past when the response arrives counts as expired. |
+| Pass | Refreshes stop after `INSIDE` | With the `Date` header stripped from every API response, "Current location" and "Inside allowed area" gave way to "Last known location" and "Unknown" 8 ms and 8 ms after the fix turned five seconds old. |
+| Pass | Stalled allowed-area read | While `GET /geofence` stalled and a fresh position outside the area kept arriving, "Inside allowed area" gave way to "Unknown" 2 ms after its fix's deadline, with that outside position on screen as "Current location". |
+| Pass | Refreshes stop after `OUTSIDE` | On the profile, "Outside allowed area" gave way to "Unknown" and the out-of-area banner disappeared 8 ms and 8 ms after the fix turned five seconds old. |
+| Pass | Dashboard banner | The out-of-area banner disappeared 4 ms after its fix turned five seconds old. |
+| Pass | Steady reports | Reports every second kept "Inside allowed area" and "Current location" on screen for eight seconds with no gap. |
+| Pass | Browser regression | The SCRUM-13 to SCRUM-23, SCRUM-32, SCRUM-34, and SCRUM-35 browser suites passed against this backend. |
+| Pending | Integrated GitHub CI | Verify Backend CI on the PR and on the merged revision. |
+
+Every timed case stayed within the 250 ms tolerance. See the [SCRUM-41 spec](../specs/scrum-41-expire-website-result.md). [SCRUM-41](https://clms-ase.atlassian.net/browse/SCRUM-41) tracks acceptance.
