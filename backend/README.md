@@ -41,27 +41,48 @@ Starting with a different key leaves parents with two-step verification unable
 to use their authenticator app. They can still sign in with a recovery code and
 turn two-step verification off and on again.
 
-To run the compiled API, use these commands from `backend/`.
-
-```bash
-npm run build
-npm run start:prod
-```
-
 To email parents when a push cannot reach them, set `CLMS_SMTP_URL`
 (`smtp://` or `smtps://` with credentials), `CLMS_EMAIL_FROM`, and
 `CLMS_WEBSITE_URL` (the origin parents open) for both processes. Leave all three
-unset to run without email. The [SCRUM-35 spec](../docs/specs/scrum-35-fallback-email.md#email-sender)
+empty to run without email. The [SCRUM-35 spec](../docs/specs/scrum-35-fallback-email.md#email-sender)
 describes the rules.
 
-In a second terminal with the same `CLMS_DB_PATH`, push, and email variables, start the
-watchdog that warns parents when a monitored child's GPS reports stop. It is a
-separate process, as the [SCRUM-23 spec](../docs/specs/scrum-23-gps-loss-warnings.md#watchdog-process)
-explains.
+### Run the compiled API and the watchdog
+
+The compiled API and the watchdog run as two processes. The watchdog warns
+parents when a monitored child's GPS reports stop, as the
+[SCRUM-23 spec](../docs/specs/scrum-23-gps-loss-warnings.md#watchdog-process)
+explains. Both must share the same database, keys, and email settings, so keep
+them in one `backend/.env` file. From `backend/`, copy the example and fill it
+in:
 
 ```bash
-npm run start:watchdog
+cp .env.example .env
 ```
+
+`.env.example` lists every variable the two processes read. `PORT`,
+`CLMS_DB_PATH`, and the rate limits hold their defaults. Set
+`CLMS_MFA_ENCRYPTION_KEY`, and fill in the push, email, and Arduino webhook
+groups you use; leave a group empty to turn it off. `.env` holds
+`CLMS_MFA_ENCRYPTION_KEY` and SMTP credentials, so keep it out of the
+repository: Git ignores it, and you copy it to the demo laptop yourself, kept
+apart from database backups.
+
+Build, then start the API in one terminal and the watchdog in a second, both
+from `backend/`:
+
+```bash
+npm run build
+npm run start:prod:env
+```
+
+```bash
+npm run start:watchdog:env
+```
+
+Both scripts stop at once with `.env: not found` when `backend/.env` is
+missing. To set the variables in each terminal yourself instead, run
+`npm run start:prod` and `npm run start:watchdog`.
 
 ## Back up and restore the database
 
