@@ -1,6 +1,6 @@
 # SCRUM-38 denied-read audit records and retention
 
-**Status** `approved`
+**Status** `implemented`
 
 ## Problem Statement
 
