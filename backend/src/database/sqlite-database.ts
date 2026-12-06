@@ -239,10 +239,7 @@ export class SqliteDatabase implements OnModuleDestroy {
   readonly connection: DatabaseSync;
 
   constructor() {
-    const configuredPath =
-      process.env.CLMS_DB_PATH ?? '.data/clms-demo-1.sqlite';
-    const path =
-      configuredPath === ':memory:' ? configuredPath : resolve(configuredPath);
+    const path = configuredDatabasePath();
     if (path !== ':memory:') {
       mkdirSync(dirname(path), { recursive: true });
     }
@@ -313,3 +310,12 @@ export class SqliteDatabase implements OnModuleDestroy {
 
 @Module({ providers: [SqliteDatabase], exports: [SqliteDatabase] })
 export class DatabaseModule {}
+
+export const currentSchemaVersion = migrations.length;
+
+export function configuredDatabasePath(): string {
+  const configuredPath = process.env.CLMS_DB_PATH ?? '.data/clms-demo-1.sqlite';
+  return configuredPath === ':memory:'
+    ? configuredPath
+    : resolve(configuredPath);
+}
