@@ -61,6 +61,7 @@ A dedicated GitHub Actions workflow audits the backend's production dependencies
 - Both run weekly on Monday in the `Asia/Ho_Chi_Minh` time zone.
 - Minor and patch updates are grouped into one pull request per ecosystem. Each major update gets its own pull request.
 - Exception: `vitest` and every `@vitest/*` package form the `backend-vitest` group, which covers all update types, majors included. Each of these packages declares the others as peers at the exact same version, so an update to one alone fails `npm ci` with `ERESOLVE`. Dependabot puts a dependency in the first group that matches it, so `backend-vitest` comes before `backend-minor-and-patch`. The vitest 4 to 5 upgrade showed the problem, when Dependabot split it into two pull requests that each failed alone.
+- Exception: `@types/node` follows the Node runtime major, which is 22, so Dependabot ignores its major updates. Its minor and patch updates still go through `backend-minor-and-patch`. Raise its major by hand, together with the `node-version` in `.github/workflows/backend-ci.yml` and `.github/workflows/backend-dependency-audit.yml`.
 - Commit messages use the prefix `chore` with Dependabot's scope included, giving `chore(deps): …` for production packages and Actions and `chore(deps-dev): …` for development packages.
 - The `gitsubmodule` ecosystem is not configured, so the `frontend` pin changes only by hand.
 - Dependabot reads its configuration from the default branch, so update pull requests start only after this change is merged.
