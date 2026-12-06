@@ -2,7 +2,7 @@ import { Body, Controller, Get, Module, Param, Put } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { z } from 'zod';
 import type { AuditAction } from '../audit/audit-records.js';
-import { Audited } from '../audit/audited.js';
+import { Audited, AuditedRead } from '../audit/audited.js';
 import { CHILDREN_ROUTE, NOTIFICATIONS_ROUTE } from '../configure-http.js';
 import { DatabaseModule } from '../database/sqlite-database.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
@@ -28,6 +28,7 @@ class ChildGeofenceController {
   constructor(private readonly geofences: ChildGeofences) {}
 
   @Get()
+  @AuditedRead('GEOFENCE_READ')
   get(@CurrentUser('id') parentId: string, @Param('id') childId: string) {
     return this.geofences.get({ parentId, childId });
   }
