@@ -88,5 +88,5 @@ request or Jira issue that tracks the fix.
 Dependabot opens update pull requests every Monday for the backend npm packages
 and the GitHub Actions in the workflows, as configured in
 [`dependabot.yml`](../.github/dependabot.yml). Only a repository admin can turn
-on Dependabot alerts and Dependabot security updates under **Settings → Code
-security**. See the [SCRUM-37 spec](../docs/specs/scrum-37-dependency-audit.md).
+on Dependabot alerts and Dependabot security updates, in the security section of
+the repository settings. See the [SCRUM-37 spec](../docs/specs/scrum-37-dependency-audit.md).

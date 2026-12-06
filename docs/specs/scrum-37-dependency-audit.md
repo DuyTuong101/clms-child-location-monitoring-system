@@ -95,5 +95,5 @@ After both slices, run the backend lint, typecheck, unit tests, HTTP E2E tests, 
 ## Further Notes
 
 - GitHub runs scheduled workflows only from the default branch, so the weekly audit starts after merge.
-- GitHub may disable a scheduled workflow after 60 days without repository activity. Any push or manual run re-enables it.
+- In a public repository, GitHub disables a scheduled workflow after 60 days without repository activity. Re-enable it with **Enable workflow** on the Actions tab or `gh workflow enable`. A disabled workflow cannot be started by hand.
 - `@nestjs/mau` supports the `deploy` script. `npm audit` suggests downgrading it to 0.0.6 as the fix for its findings. That is a breaking change for a development tool, so it is left to a Dependabot pull request or a later decision.
