@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { CurrentUser, Public } from '@nestjs/authentication';
 import type { Response } from 'express';
+import { AuditedRead } from '../audit/audited.js';
 import { CHILDREN_ROUTE } from '../configure-http.js';
 import { DatabaseModule, SqliteDatabase } from '../database/sqlite-database.js';
 import { ChildGeofences } from '../geofences/child-geofences.js';
@@ -191,6 +192,7 @@ class ChildLocationController {
   constructor(private readonly locations: ChildLocations) {}
 
   @Get(':id/location')
+  @AuditedRead('LOCATION_READ')
   get(
     @CurrentUser('id') parentId: string,
     @Param('id') childId: string,
