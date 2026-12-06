@@ -383,3 +383,19 @@ Verified locally on Node.js 22.23.2 with isolated SQLite files. Backend lint, ty
 | Pass | Real authenticator app | On `main` `e4f712f` with frontend `442c4d7`, a third fictitious parent scanned the QR code with an authenticator app on a phone, turned two-step verification on with its code, signed in with a current code, and turned it off with the password and a current code. |
 
 See the [SCRUM-32 spec](../specs/scrum-32-two-step-verification.md) for the routes, limits, and key handling. [SCRUM-32](https://clms-ase.atlassian.net/browse/SCRUM-32) tracks acceptance.
+
+## SCRUM-37 backend dependency audit
+
+Verified locally on Node.js 22.23.2 and npm 11.17.0 on `main` `de8044b`. Backend lint, typecheck, 78 unit tests, 248 HTTP E2E tests, and build passed, with no backend code changed. The audit command is `npm audit --omit=dev --audit-level=high --package-lock-only`, as in the [backend README](../../backend/README.md#audit-dependencies).
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Gate fails on high | In a scratch project outside the repository with production dependency `lodash@4.17.20`, the command reported one high advisory and exited `1`. |
+| Pass | Gate passes below high | With only `micromatch@4.0.5`, one moderate advisory, the command listed it and exited `0`. With `lodash@4.17.20` as a development dependency, it reported no vulnerabilities and exited `0`. |
+| Pass | Backend production audit | From `backend/`, the command reported `found 0 vulnerabilities` and exited `0`, both without `node_modules` and after `npm ci`. |
+| Pass | CI check | On [PR #32](https://github.com/DuyTuong101/clms-child-location-monitoring-system/pull/32), the “Audit production dependencies” check ran the same command on GitHub Actions, reported `found 0 vulnerabilities`, and passed in 7 s. |
+| Accepted | Development dependency findings | The full `npm audit` reports seven findings, all in development tooling outside the gate: high `minimatch` through `@nestjs/cli`; high `tmp` and `undici`, moderate `@nestjs/mau`, and low `external-editor` and `inquirer`, all through `@nestjs/mau`. The running backend does not load them. The lockfile is unchanged, and Dependabot proposes their updates. |
+| Pending | Dependabot pull requests | Dependabot reads its configuration from the default branch, so the first weekly update pull requests for backend npm packages and GitHub Actions appear after merge. |
+| Pending | Weekly audit | Scheduled workflows run only from the default branch, so the first Monday run happens after merge. |
+
+See the [SCRUM-37 spec](../specs/scrum-37-dependency-audit.md#findings-policy) for the findings policy. [SCRUM-37](https://clms-ase.atlassian.net/browse/SCRUM-37) tracks acceptance.
