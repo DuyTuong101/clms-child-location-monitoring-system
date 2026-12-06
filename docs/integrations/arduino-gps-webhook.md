@@ -28,7 +28,7 @@ Treat the full webhook URL as a bearer credential. Keep request paths and bodies
 
 ## Report ordering and responses
 
-After authentication, payload validation, and pairing checks, record the event ID for the life of the demo pairing. Ignore a seen ID even if the payload timestamp changes. For a new ID, reject GPS whose age at receipt is outside the inclusive range of zero to five seconds. Advance the position only if the Cloud update time is strictly newer than the stored one and the point is not a [GPS jump](#gps-jumps). The [Demo 1 spec](../specs/clms-demo-1.md#geofences-and-monitoring) defines how later monitoring derives freshness from that time.
+After authentication, payload validation, and pairing checks, record the event ID for the life of the demo pairing. Ignore a seen ID even if the payload timestamp changes. For a new ID, reject GPS whose age at receipt is outside the inclusive range of zero to five seconds. Advance the position only if the Cloud update time is strictly newer than the stored one and the point is not a [GPS jump](#gps-jumps). The [Demo 1 spec](../specs/clms-demo-1.md#geofences-and-monitoring) defines how later monitoring derives freshness from that time. [Unpairing](../specs/scrum-34-unpair-or-replace-device.md) forgets the pairing's event IDs and stored point, and the device's later reports answer `403`.
 
 | Status | Outcome |
 | --- | --- |

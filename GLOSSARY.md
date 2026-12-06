@@ -22,7 +22,15 @@ A single-use code issued for an **Arduino device** and its intended **child prof
 
 **Pairing**
 
-The approved association between an **Arduino device** and a **child profile**.
+The current approved association between an **Arduino device** and a **child profile**. Each has at most one at a time.
+
+**Unpairing**
+
+The owning parent's removal of a **pairing**. Afterward CLMS holds no position for the **child profile** until a newly paired device reports one.
+
+**Device replacement**
+
+An **unpairing** followed by a **pairing** of a different **Arduino device** to the same **child profile**.
 
 **Geofence**
 

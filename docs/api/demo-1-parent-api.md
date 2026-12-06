@@ -35,11 +35,14 @@ Send bodies as `application/json`. Replace the angle-bracketed placeholders with
 | `PATCH /children/<child-id>` | `{"displayName":"Child A Updated"}` | `200` with `{"id":"<child-id>","displayName":"Child A Updated"}` for an owned profile. |
 | `POST /children/<child-id>/pairing` | `{"code":"<pairing-code>"}` | `201` with `{"pairing":{"deviceId":"<device-id>","thingId":"<thing-id>","pairedAt":"2026-01-01T00:00:00.000Z"}}`. |
 | `GET /children/<child-id>/pairing` | Empty | `200` with the same pairing shape, or `{"pairing":null}` when the owned profile has no device. |
+| `DELETE /children/<child-id>/pairing` | `{"deviceId":"<device-id>"}` | `204` with an empty body. Unpairs that device, or changes nothing when the profile has no device. `409` when a different device is paired. |
 | `GET /children/<child-id>/location` | Empty | `200` with `{"childId":"<child-id>","location":{"lat":12.345678,"lon":98.765432,"updatedAt":"2026-01-01T00:00:00.125Z"},"locationStatus":"FRESH"}`. |
 
 Register with a valid email and a password of 12–128 UTF-16 code units. The API trims and lowercases email addresses and normalizes passwords with Unicode NFKC. The password hasher accepts up to 4,096 UTF-8 bytes after normalization. Send only `displayName` in a POST or PATCH body to `/children`. The trimmed name must contain 1–100 characters. Display names need not be unique. An invalid body creates or changes nothing.
 
 The pairing POST accepts only the code field. It trims the code and uppercases it before validating its 12-character Base32 Crockford format. `pairedAt` is the UTC timestamp of the association.
+
+The pairing DELETE accepts only the `deviceId` the pairing GET returned. Unpairing clears the stored location, so the location GET returns `UNAVAILABLE`, and the old device's reports are rejected. Monitoring keeps its setting: an enabled snapshot returns `UNKNOWN`, the open alert closes, and a new `monitoringWarning` with `lastUpdatedAt` `null` follows. To replace the device, issue a code for the new device and redeem it. See [SCRUM-34](../specs/scrum-34-unpair-or-replace-device.md).
 
 The location GET returns the latest accepted coordinates and the [Cloud variable update time](../integrations/arduino-gps-webhook.md#payload). `locationStatus` applies whether monitoring is enabled or disabled.
 
@@ -99,12 +102,12 @@ Responses use `Cache-Control: no-store` and omit credentials from JSON bodies. T
 | `401` | Login credentials or a second-factor code are invalid, or a protected request has no valid session. A sign-in waiting for its second factor is not a valid session. |
 | `403` | The backend refused a cross-origin write. |
 | `404` | The profile ID is unknown to the authenticated parent. A profile owned by another parent returns this same response. |
-| `409` | The email is already registered, a valid code conflicts with an existing pairing, monitoring requires a saved geofence, or browser notifications are unavailable. |
+| `409` | The email is already registered, a valid code conflicts with an existing pairing, an unpairing names a device other than the paired one, monitoring requires a saved geofence, or browser notifications are unavailable. |
 | `429` | Too many failed sign-ins, second-factor codes, or turn-off attempts for the account or client, or too many requests from the parent or anonymous client. Wait the whole seconds in `Retry-After`. The body is `{"statusCode":429,"message":"Too Many Requests"}`. See the [SCRUM-25 limits](../specs/scrum-25-rate-limits.md#implementation-decisions). |
 
 ## Read audit records
 
-Geofence saves, monitoring updates, and pairing redemptions by a signed-in parent each create an [audit record](../specs/scrum-26-audit-records.md). A signed-in parent's rejected read of `GET /children/<child-id>`, its pairing, location, or geofence also creates one, with action `PROFILE_READ`, `PAIRING_READ`, `LOCATION_READ`, or `GEOFENCE_READ` ([SCRUM-38](../specs/scrum-38-audit-retention.md)). Successful reads create none. No parent route returns audit records. From `backend/`, run `npm run build`, then `npm run demo:audit-log -- [--child <child-id>] [--limit <n>]` against the API's `CLMS_DB_PATH`. The command prints the newest matching records, 100 by default, oldest first, one JSON object per line:
+Geofence saves, monitoring updates, and pairing redemptions by a signed-in parent each create an [audit record](../specs/scrum-26-audit-records.md). A signed-in parent's rejected read of `GET /children/<child-id>`, its pairing, location, or geofence also creates one, with action `PROFILE_READ`, `PAIRING_READ`, `LOCATION_READ`, or `GEOFENCE_READ` ([SCRUM-38](../specs/scrum-38-audit-retention.md)). Successful reads create none. Unpairing attempts create records with the action `PAIRING_UNPAIR`, as defined in [SCRUM-34](../specs/scrum-34-unpair-or-replace-device.md#audit). No parent route returns audit records. From `backend/`, run `npm run build`, then `npm run demo:audit-log -- [--child <child-id>] [--limit <n>]` against the API's `CLMS_DB_PATH`. The command prints the newest matching records, 100 by default, oldest first, one JSON object per line:
 
 ```json
 {"id":"<record-id>","occurredAt":"2026-01-01T00:00:00.000Z","actorParentId":"<parent-id>","childId":"<child-id>","action":"MONITORING_DISABLE","outcome":"REJECTED","status":404}

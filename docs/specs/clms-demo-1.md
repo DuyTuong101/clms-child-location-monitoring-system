@@ -80,7 +80,7 @@ Run the parent website and backend locally. Record a demo with two parents, one 
 
 | Open item | What to determine |
 | --- | --- |
-| Replacing or unpairing a device | Deferred to follow-up work. Decide how the parent confirms the change, how CLMS stops trusting the previous device, and when it invalidates the stored position. |
+| Replacing or unpairing a device | Decided in [SCRUM-34](scrum-34-unpair-or-replace-device.md): the owning parent unpairs on the website after confirming the paired device, which clears the stored position, rejects the old device, closes the open alert, and keeps monitoring on as `UNKNOWN`. Replacement redeems a new operator-issued code. |
 | GPS quality near the boundary | Decide how to use accuracy or unreliable-location indicators when Cloud metadata is available. Arduino IoT Remote sends none today, so [SCRUM-30](scrum-30-gps-jumps.md) checks only implied speed. |
 | Response time after GPS loss | Decided in [SCRUM-23](scrum-23-gps-loss-warnings.md): a separate watchdog stores a warning within one second of the five-second expiry and of activation without a usable location, and pushes it, retrying failed sends through the SCRUM-24 delivery worker. |
 | Multi-factor authentication (SEC1) | Decided in [SCRUM-32](scrum-32-two-step-verification.md): optional two-step verification for each parent, with authenticator codes and single-use recovery codes. Wrong codes count toward the SCRUM-25 sign-in limit. The two rehearsal parents keep it off. Making it mandatory remains out of scope. |

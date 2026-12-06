@@ -303,7 +303,7 @@ describe('Denied-read audit records and retention (e2e)', () => {
     await startApp();
     const connection = app.get(SqliteDatabase).connection;
     expect(connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 15,
+      user_version: 16,
     });
     expect(
       connection

@@ -768,7 +768,7 @@ describe('Fallback email and delivery status (e2e)', () => {
     );
   });
 
-  it('upgrades a schema version 14 database, keeps deliveries, and emails no alert older than an hour', async () => {
+  it('upgrades a schema version 15 database, keeps deliveries, and emails no alert older than an hour', async () => {
     configurePush();
     await startWithParents();
     await subscribe(fcmEndpoint('a-1'));
@@ -782,7 +782,7 @@ describe('Fallback email and delivery status (e2e)', () => {
     app = undefined;
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     downgraded.exec(`${removeFallbackEmails}
-                     PRAGMA user_version = 14;`);
+                     PRAGMA user_version = 15;`);
     downgraded.close();
 
     configureEmail();
@@ -790,7 +790,7 @@ describe('Fallback email and delivery status (e2e)', () => {
     await startApp();
     cookieA = await signIn(parentA);
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 15,
+      user_version: 16,
     });
     await sendPosition('an-hour-later', 3_600_000, outside);
     await new Promise((resolve) => setTimeout(resolve, 1_500));
