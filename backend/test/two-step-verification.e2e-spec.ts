@@ -13,6 +13,7 @@ import { readSessionCookie } from './parent-session-cookie.js';
 import { base32Bytes, totp } from './totp.js';
 import {
   removeFallbackEmails,
+  removeWarningPositions,
   removeTwoStepVerification,
 } from './schema-downgrades.js';
 
@@ -341,7 +342,7 @@ describe('Two-step verification (e2e)', () => {
     app = undefined;
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      downgraded.exec(`${removeFallbackEmails}${removeTwoStepVerification}
+      downgraded.exec(`${removeWarningPositions}${removeFallbackEmails}${removeTwoStepVerification}
                        PRAGMA user_version = 12;`);
     } finally {
       downgraded.close();
@@ -350,7 +351,7 @@ describe('Two-step verification (e2e)', () => {
     await startApp();
     expect(
       app!.get(SqliteDatabase).connection.prepare('PRAGMA user_version').get(),
-    ).toEqual({ user_version: 16 });
+    ).toEqual({ user_version: 17 });
     await client().get('/children').set('Cookie', cookie).expect(200);
     await turnOn(cookie);
   });

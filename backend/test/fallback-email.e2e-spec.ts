@@ -23,7 +23,10 @@ import {
 } from '../src/notifications/push-sender.js';
 import { WatchdogModule } from '../src/watchdog/watchdog.module.js';
 import { readSessionCookie } from './parent-session-cookie.js';
-import { removeFallbackEmails } from './schema-downgrades.js';
+import {
+  removeFallbackEmails,
+  removeWarningPositions,
+} from './schema-downgrades.js';
 
 const parentA = {
   email: 'parent-a@example.test',
@@ -417,7 +420,8 @@ describe('Fallback email and delivery status (e2e)', () => {
         to: parentA.email,
         subject: 'CLMS: location updates stopped for Demo Child A',
         text: [
-          'Location updates for Demo Child A stopped. Last update 2026-01-01 00:00:00 UTC.',
+          'Location updates for Demo Child A stopped. Last update 01 Jan 2026, 07:00:00.',
+          'Last known location: 0, 0.0088\nMap: https://www.openstreetmap.org/?mlat=0&mlon=0.0088#map=17/0/0.0088',
           'CLMS cannot tell where Demo Child A is now.',
           'CLMS could not deliver this warning to your browser.',
           `Open Demo Child A's profile: https://clms.example.test/dashboard/children/${childA}`,
@@ -425,7 +429,27 @@ describe('Fallback email and delivery status (e2e)', () => {
       });
     });
 
-    it('names the child, the time, and the profile link in an alert email without coordinates', async () => {
+    it('emails a warning with no position when no location was ever received', async () => {
+      configureEmail();
+      await startWithParents();
+      await startWatchdog();
+      await monitorChildA();
+
+      await vi.waitFor(
+        () => expect(emailSender.sent).toHaveLength(1),
+        workerRun,
+      );
+      expect(emailSender.sent[0].text).toBe(
+        [
+          'Location updates for Demo Child A stopped. No location has been received.',
+          'CLMS cannot tell where Demo Child A is now.',
+          'CLMS could not deliver this warning to your browser.',
+          `Open Demo Child A's profile: https://clms.example.test/dashboard/children/${childA}`,
+        ].join('\n\n'),
+      );
+    });
+
+    it('names the child, the Vietnam time, the position, a map link, and the profile link in an alert email', async () => {
       configureEmail();
       await startWithParents();
       await monitorChildA();
@@ -440,14 +464,34 @@ describe('Fallback email and delivery status (e2e)', () => {
         to: parentA.email,
         subject: 'CLMS: Demo Child A is outside the allowed area',
         text: [
-          'Demo Child A was outside the allowed area at 2026-01-01 00:00:01 UTC.',
+          'Demo Child A was outside the allowed area at 01 Jan 2026, 07:00:01.',
+          'Location when the alert started: 0, 0.0092\nMap: https://www.openstreetmap.org/?mlat=0&mlon=0.0092#map=17/0/0.0092',
           'CLMS could not deliver this alert to your browser.',
           `Open Demo Child A's profile: https://clms.example.test/dashboard/children/${childA}`,
         ].join('\n\n'),
       });
-      expect(message.text).not.toContain(String(outside.lon));
-      expect(message.subject).not.toContain(String(outside.lon));
     });
+
+    it.each([
+      ['2026-09-30T16:59:59.000Z', '30 Sep 2026, 23:59:59'],
+      ['2026-12-31T17:00:00.000Z', '01 Jan 2027, 00:00:00'],
+    ])(
+      'writes the report time %s as %s in Vietnam time',
+      async (reported, shown) => {
+        configureEmail();
+        await startWithParents();
+        await monitorChildA();
+        await sendPosition('outside', Date.parse(reported) - start, outside);
+
+        await vi.waitFor(
+          () => expect(emailSender.sent).toHaveLength(1),
+          workerRun,
+        );
+        expect(emailSender.sent[0].text.split('\n')[0]).toBe(
+          `Demo Child A was outside the allowed area at ${shown}.`,
+        );
+      },
+    );
 
     it.each([
       ['a permanent refusal', 403],
@@ -781,7 +825,7 @@ describe('Fallback email and delivery status (e2e)', () => {
     await app?.close();
     app = undefined;
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
-    downgraded.exec(`${removeFallbackEmails}
+    downgraded.exec(`${removeWarningPositions}${removeFallbackEmails}
                      PRAGMA user_version = 15;`);
     downgraded.close();
 
@@ -790,7 +834,7 @@ describe('Fallback email and delivery status (e2e)', () => {
     await startApp();
     cookieA = await signIn(parentA);
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 16,
+      user_version: 17,
     });
     await sendPosition('an-hour-later', 3_600_000, outside);
     await new Promise((resolve) => setTimeout(resolve, 1_500));

@@ -20,6 +20,7 @@ import { WatchdogModule } from '../src/watchdog/watchdog.module.js';
 import { readSessionCookie } from './parent-session-cookie.js';
 import {
   removeFallbackEmails,
+  removeWarningPositions,
   removeTwoStepVerification,
 } from './schema-downgrades.js';
 
@@ -511,6 +512,8 @@ describe('GPS loss warnings (e2e)', () => {
           childId: childA,
           childName: 'Demo Child A',
           lastUpdatedAt: cloudTime(0),
+          lat: inside.lat,
+          lon: inside.lon,
         });
       }
 
@@ -518,7 +521,7 @@ describe('GPS loss warnings (e2e)', () => {
       expect(sender.sent).toHaveLength(2);
     });
 
-    it('sends a null last update when no position was ever received', async () => {
+    it('sends a null last update and position when no position was ever received', async () => {
       configurePush();
       await startWithParents();
       await subscribe(fcmEndpoint('a-1'), cookieA);
@@ -534,6 +537,8 @@ describe('GPS loss warnings (e2e)', () => {
       expect(JSON.parse(sender.sent[0].payload)).toMatchObject({
         kind: 'GPS_LOSS',
         lastUpdatedAt: null,
+        lat: null,
+        lon: null,
       });
     });
 
@@ -676,6 +681,37 @@ describe('GPS loss warnings (e2e)', () => {
     });
   });
 
+  it('upgrades a schema version 16 database and keeps the position of warnings that match the latest location', async () => {
+    await startWithParents();
+    await monitorWithReportAt(0);
+    await startWatchdog();
+    vi.setSystemTime(start + 6_000);
+    const [open] = await expectWarnings(1);
+    await watchdog?.close();
+    watchdog = undefined;
+    await app?.close();
+    app = undefined;
+
+    const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
+    downgraded.exec(`${removeWarningPositions}
+                     INSERT INTO monitoring_warnings (id, child_profile_id, last_position_at, opened_at, resolved_at)
+                     VALUES ('earlier', '${childA}', ${start - 60_000}, ${start - 50_000}, ${start - 40_000});
+                     PRAGMA user_version = 16;`);
+    downgraded.close();
+
+    await startApp();
+    expect(
+      database()
+        .connection.prepare(
+          `SELECT id, last_lat AS lat, last_lon AS lon FROM monitoring_warnings ORDER BY opened_at`,
+        )
+        .all(),
+    ).toEqual([
+      { id: 'earlier', lat: null, lon: null },
+      { id: open.id, lat: inside.lat, lon: inside.lon },
+    ]);
+  });
+
   it('upgrades a schema version 11 database and keeps its deliveries', async () => {
     configurePush();
     await startWithParents();
@@ -698,7 +734,7 @@ describe('GPS loss warnings (e2e)', () => {
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'), {
       enableForeignKeyConstraints: false,
     });
-    downgraded.exec(`${removeFallbackEmails}${removeTwoStepVerification}
+    downgraded.exec(`${removeWarningPositions}${removeFallbackEmails}${removeTwoStepVerification}
                      CREATE TABLE notification_deliveries_v11 (
                        alert_id TEXT NOT NULL REFERENCES alert_notifications (alert_id) ON DELETE CASCADE,
                        endpoint TEXT NOT NULL REFERENCES push_subscriptions (endpoint) ON DELETE CASCADE,
@@ -722,7 +758,7 @@ describe('GPS loss warnings (e2e)', () => {
 
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 16,
+      user_version: 17,
     });
     expect(
       database()

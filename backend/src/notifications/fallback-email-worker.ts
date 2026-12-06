@@ -166,7 +166,9 @@ export class FallbackEmailWorker implements OnModuleInit, OnModuleDestroy {
         .prepare(
           `SELECT email.alert_id AS alertId, email.warning_id AS warningId, email.attempts,
                   parent.email AS recipient, profile.id AS childId, profile.display_name AS childName,
-                  notification.reported_at AS reportedAt, warning.last_position_at AS lastPositionAt
+                  notification.reported_at AS reportedAt, warning.last_position_at AS lastPositionAt,
+                  coalesce(notification.lat, warning.last_lat) AS lat,
+                  coalesce(notification.lon, warning.last_lon) AS lon
            FROM fallback_emails AS email
            LEFT JOIN alert_notifications AS notification ON notification.alert_id = email.alert_id
            LEFT JOIN monitoring_warnings AS warning ON warning.id = email.warning_id

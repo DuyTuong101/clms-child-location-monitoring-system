@@ -19,6 +19,7 @@ import {
 import { readSessionCookie } from './parent-session-cookie.js';
 import {
   removeFallbackEmails,
+  removeWarningPositions,
   removeTwoStepVerification,
 } from './schema-downgrades.js';
 
@@ -996,7 +997,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
     app = undefined;
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      downgraded.exec(`${removeFallbackEmails}${removeTwoStepVerification}
+      downgraded.exec(`${removeWarningPositions}${removeFallbackEmails}${removeTwoStepVerification}
                        CREATE TABLE deliveries_v9 AS
                          SELECT alert_id, endpoint, status, attempted_at FROM notification_deliveries;
                        DROP TABLE notification_deliveries;
@@ -1025,7 +1026,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
     vi.setSystemTime(start + 1000);
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 16,
+      user_version: 17,
     });
     await vi.waitFor(() => {
       expect(
@@ -1054,7 +1055,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
     app = undefined;
     const downgraded = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      downgraded.exec(`${removeFallbackEmails}${removeTwoStepVerification}
+      downgraded.exec(`${removeWarningPositions}${removeFallbackEmails}${removeTwoStepVerification}
                        ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
                        DROP TABLE notification_deliveries;
                        DROP TABLE watchdog_heartbeats;
@@ -1068,7 +1069,7 @@ describe('Out-of-area browser notifications (e2e)', () => {
 
     await startApp();
     expect(database().connection.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: 16,
+      user_version: 17,
     });
     await subscribe(subscription(fcmEndpoint('a-chrome'))).expect(204);
     await monitorChildA();
