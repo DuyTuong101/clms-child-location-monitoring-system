@@ -510,3 +510,19 @@ Verified locally on Node.js 22.23.2 on Windows 11 with isolated SQLite files, a 
 | Pending | Integrated GitHub CI | Verify Backend CI on the PR and on the merged revision. |
 
 A crash between the SMTP reply and recording it, or an SMTP server slower than the claim lease, can still send one email twice, as the spec's claiming decision describes. See the [SCRUM-35 spec](../specs/scrum-35-fallback-email.md). [SCRUM-35](https://clms-ase.atlassian.net/browse/SCRUM-35) tracks acceptance.
+
+## SCRUM-40 safety argument review
+
+Reviewed the [Demo 1 safety argument](../safety/demo-1-safety-argument.md) on `main` `4815985` with CLMS-FE `e30824b`, the pinned frontend. The change is documentation only, so no suites were rerun. The cited results are the ones recorded in the sections above.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Revisions | The safety argument and the code inspection both name `main` `4815985` and CLMS-FE `e30824b`. |
+| Pass | Answer coverage | Answers 1 to 16 each have a section. Every subsection named in the [coverage granularity](../specs/scrum-40-safety-argument.md#coverage-of-answers-116) has a row. |
+| Pass | Status vocabulary | The 17 requirement rows and 48 measure and analysis rows use only `Met`, `Partly met`, `Left to production`, or `Not applicable`: 30, 19, 6, and 10 rows respectively. Eleven rows refer to a requirement row instead. Every `Partly met` and `Left to production` row links to a production scope item or SCRUM-41, and every `Not applicable` row states a reason. |
+| Pass | Single source | The Requirement Traceability section of the [Demo 1 spec](../specs/clms-demo-1.md#requirement-traceability) now holds one sentence pointing to the safety argument, with no statuses. Each requirement clause has exactly one status row. |
+| Pass | Links | A one-off local script resolved every relative link and heading anchor in the safety argument, the Demo 1 spec, and the SCRUM-40 spec: 0 broken. It found and fixed two wrong SCRUM-16 anchors. The script is not committed. |
+| Pass | Cited results | The SCRUM-35 fallback email results support SR1(c) and E2, the SCRUM-36 backup and restore results support Answers 3.3, 4.1, and 7.5, and the SCRUM-38 retention and denied-read results support SEC1 and Answer 3.4. SCRUM-34, SCRUM-37, and SCRUM-39 are cited for SR2(b), Answer 3.2, and SEC3. |
+| Pass | Code inspection | Eleven paths were inspected. Ten hold, three of them with documented limits. The website's local expiry has two findings, which the user approved as [SCRUM-41](https://clms-ase.atlassian.net/browse/SCRUM-41). SR1(b) is `Partly met` until it is fixed. |
+
+See the [SCRUM-40 spec](../specs/scrum-40-safety-argument.md). [SCRUM-40](https://clms-ase.atlassian.net/browse/SCRUM-40) tracks acceptance.
