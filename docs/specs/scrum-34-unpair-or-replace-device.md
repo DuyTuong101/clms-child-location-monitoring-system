@@ -1,6 +1,6 @@
 # SCRUM-34 unpair or replace a child's device
 
-**Status** `ready-for-agent`
+**Status** `implemented`
 
 ## Problem Statement
 

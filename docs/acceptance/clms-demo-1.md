@@ -416,3 +416,20 @@ Verified locally on Node.js 22.23.2 on `main` `8798cea` merged into the SCRUM-38
 | Pending | Integrated GitHub CI | Verify Backend CI on the PR and on the merged revision. |
 
 See the [SCRUM-38 spec](../specs/scrum-38-audit-retention.md) for scope and decisions. [SCRUM-38](https://clms-ase.atlassian.net/browse/SCRUM-38) tracks acceptance.
+
+## SCRUM-34 unpair or replace a child's device
+
+Verified locally on Node.js 22.23.2 with isolated SQLite files after merging `main` `27caed7` (SCRUM-38 took migration 14, so widening the audit actions is migration 15). Backend lint, typecheck, 78 unit tests, 266 HTTP E2E tests, and build passed. The E2E run included [12 unpairing tests](../../backend/test/device-unpairing.e2e-spec.ts). Each behavior test failed before its implementation, except the replacement tests, which passed as soon as the pairing delete existed because the existing cascade removes the stored position. Frontend `4321f3e` from [CLMS-FE PR #25](https://github.com/giabao182/CLMS-FE/pull/25), which this branch pins, passed lint, 39 unit tests, typecheck, build, and the SCRUM-13 to SCRUM-23, SCRUM-32, and SCRUM-34 browser suites against this backend.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Unpair | The owner's `DELETE` with the paired device ID returned `204`. The pairing read `null`, the location read `UNAVAILABLE`, and a later report from the old device returned `403` and left the location `UNAVAILABLE`. |
+| Pass | Monitoring and alerts | With monitoring on and an open alert, unpairing kept monitoring on, returned `UNKNOWN` with no active alert, and emptied the open-alert list. A report from a newly paired device opened an alert with a new ID. An open GPS-loss warning naming the old device's last position ended, and the watchdog opened a new one with no last position. |
+| Pass | Replacement with an old cached fix | After unpairing, a code for a second device paired it. Its first fix, about 111 km from the old device's fix one second earlier, was accepted as `FRESH` instead of rejected as a GPS jump. The old device's later report returned `403` and left the new position in place. The first device could be paired again with a new code. |
+| Pass | Authorization and conflicts | Another parent and an unknown profile both returned the same `404`. Anonymous returned `401`, a cross-origin write `403`, a different device ID `409`, and four invalid bodies `400`. The pairing, location, and monitoring snapshot were unchanged after every rejection. Repeating an unpair, or naming any device for an unpaired profile, returned `204` and changed nothing. |
+| Pass | Audit records | A `409`, another parent's `404`, a `204`, and a repeated `204` each produced one `PAIRING_UNPAIR` record with the expected actor, child, outcome, and status, and no device ID. An anonymous attempt produced none. A schema version 14 database with an earlier record upgraded to version 15, kept the record, and recorded the next unpair. |
+| Pass | Website in headless Chrome | **Unpair device** opened a confirmation that named the child and the pairing time and no device identifier. **Unpair** without the tick showed an error and kept the device. A stale page whose device had been replaced elsewhere showed "A different device is now paired." After unpairing, the pairing form, an empty map, Unknown with Monitoring on, and no alert bar appeared within 1.5 s. The allowed-area snapshot was read again within 500 ms of the unpair response. A newly paired device showed "No location has been received." until its own report set the position and Inside allowed area. |
+| Pending | Real phone | Unpair the rehearsal phone on the website, confirm its next Arduino Cloud delivery is rejected, then pair it again with a new code and confirm the map recovers. |
+| Pending | Integrated GitHub CI | Verify Backend CI on the PR and on the merged revision. |
+
+See the [SCRUM-34 spec](../specs/scrum-34-unpair-or-replace-device.md) and [ADR 0004](../adr/0004-let-parents-unpair-a-childs-device.md). [SCRUM-34](https://clms-ase.atlassian.net/browse/SCRUM-34) tracks acceptance.
