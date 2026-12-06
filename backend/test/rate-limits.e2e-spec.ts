@@ -301,6 +301,7 @@ describe('Rate limits (e2e)', () => {
           .expect(200);
         expect(body).toMatchObject({
           locationStatus: 'FRESH',
+          freshForMs: 5001,
           location: { updatedAt: new Date(at).toISOString() },
         });
       }

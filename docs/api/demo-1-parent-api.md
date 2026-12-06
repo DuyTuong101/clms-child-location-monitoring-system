@@ -36,7 +36,7 @@ Send bodies as `application/json`. Replace the angle-bracketed placeholders with
 | `POST /children/<child-id>/pairing` | `{"code":"<pairing-code>"}` | `201` with `{"pairing":{"deviceId":"<device-id>","thingId":"<thing-id>","pairedAt":"2026-01-01T00:00:00.000Z"}}`. |
 | `GET /children/<child-id>/pairing` | Empty | `200` with the same pairing shape, or `{"pairing":null}` when the owned profile has no device. |
 | `DELETE /children/<child-id>/pairing` | `{"deviceId":"<device-id>"}` | `204` with an empty body. Unpairs that device, or changes nothing when the profile has no device. `409` when a different device is paired. |
-| `GET /children/<child-id>/location` | Empty | `200` with `{"childId":"<child-id>","location":{"lat":12.345678,"lon":98.765432,"updatedAt":"2026-01-01T00:00:00.125Z"},"locationStatus":"FRESH"}`. |
+| `GET /children/<child-id>/location` | Empty | `200` with `{"childId":"<child-id>","location":{"lat":12.345678,"lon":98.765432,"updatedAt":"2026-01-01T00:00:00.125Z"},"locationStatus":"FRESH","freshForMs":4875}`. |
 
 Register with a valid email and a password of 12–128 UTF-16 code units. The API trims and lowercases email addresses and normalizes passwords with Unicode NFKC. The password hasher accepts up to 4,096 UTF-8 bytes after normalization. Send only `displayName` in a POST or PATCH body to `/children`. The trimmed name must contain 1–100 characters. Display names need not be unique. An invalid body creates or changes nothing.
 
@@ -51,6 +51,8 @@ The location GET returns the latest accepted coordinates and the [Cloud variable
 | `FRESH` | Latest accepted point within the [webhook freshness window](../integrations/arduino-gps-webhook.md#report-ordering-and-responses). |
 | `LAST_KNOWN` | Same stored coordinates and `updatedAt` after expiry, or at once after a [GPS jump](../integrations/arduino-gps-webhook.md#gps-jumps) until the next accepted point. Label the map marker “Last known location” and show `updatedAt`. |
 | `UNAVAILABLE` | `null` before the first accepted point. |
+
+`freshForMs` is the number of milliseconds the position stays `FRESH`, measured with the backend clock when the response was produced, or `null` when `locationStatus` is not `FRESH`. A position that is exactly 5,000 ms old reports `1`. The geofence snapshot and each open alert carry the same field for their result. A client starts the countdown when it sends the request, so its local expiry is never later than the backend's, and needs neither the `Date` header nor its own clock. See [SCRUM-41](../specs/scrum-41-expire-website-result.md).
 
 ## Geofence monitoring
 
@@ -73,6 +75,7 @@ All three routes return `200` with the same snapshot for the owner of the child 
 | `geofence` | The saved geofence in the same shape as the save body, or `null` before the first save. A polygon returns its four points in the submitted order. |
 | `monitoringEnabled` | Boolean. |
 | `result` | `INSIDE`, `OUTSIDE`, or `UNKNOWN` while monitoring is enabled, or `null` when disabled. An enabled snapshot returns `UNKNOWN` when fresh GPS is unavailable, even when no new webhook arrives, and after a [GPS jump](../integrations/arduino-gps-webhook.md#gps-jumps) until the next accepted point. |
+| `freshForMs` | For `INSIDE` and `OUTSIDE`, the milliseconds the result stays current, as for the [location GET](#requests-and-responses). Otherwise `null`. |
 | `activeAlert` | For `OUTSIDE`, an object such as `{"id":"<alert-id>","childId":"<child-id>","location":{"lat":10.78,"lon":106.66,"updatedAt":"2026-01-01T00:00:00.125Z"},"delivery":{"push":"WAITING","email":null}}`. For other results, `null`. |
 | `monitoringWarning` | While monitoring is enabled and reporting has stopped, an object such as `{"id":"<warning-id>","startedAt":"2026-01-01T00:00:06.000Z","lastUpdatedAt":"2026-01-01T00:00:00.125Z","delivery":{"push":"SENT","email":null}}`, with `lastUpdatedAt` `null` when no position was ever received. Otherwise `null`. See [SCRUM-23](../specs/scrum-23-gps-loss-warnings.md#parent-api). |
 | `delivery` | On `activeAlert`, `monitoringWarning`, and each open alert: `push` is `SENT` when any browser notification was sent, `WAITING` while one is still being tried, and `FAILED` otherwise, including when the parent has no browser subscribed. `email` is `null` until a fallback email is due, then `WAITING`, `SENT`, or `FAILED`. See [SCRUM-35](../specs/scrum-35-fallback-email.md#parent-api). |
@@ -83,7 +86,7 @@ Send only the documented body fields. A successful save replaces the previous ge
 
 | Request | Body | Success response |
 | --- | --- | --- |
-| `GET /notifications/alerts` | Empty | `200` with every open alert of the parent's children, each shaped like `activeAlert` plus `childName`: `[{"id":"<alert-id>","childId":"<child-id>","childName":"Demo Child A","location":{"lat":10.78,"lon":106.66,"updatedAt":"2026-01-01T00:00:00.125Z"},"delivery":{"push":"FAILED","email":"SENT"}}]`. |
+| `GET /notifications/alerts` | Empty | `200` with every open alert of the parent's children, each shaped like `activeAlert` plus `childName`: `[{"id":"<alert-id>","childId":"<child-id>","childName":"Demo Child A","location":{"lat":10.78,"lon":106.66,"updatedAt":"2026-01-01T00:00:00.125Z"},"delivery":{"push":"FAILED","email":"SENT"},"freshForMs":3120}]`. Each `freshForMs` counts down the alert's current `OUTSIDE` result. |
 | `GET /notifications/push-key` | Empty | `200` with `{"publicKey":"<base64url>"}`, or `{"publicKey":null}` when the backend has no push keys. |
 | `PUT /notifications/subscriptions` | The browser's `PushSubscription.toJSON()` | `204`. Registers this browser for the signed-in parent. |
 | `DELETE /notifications/subscriptions` | `{"endpoint":"<endpoint>"}` | `204`. Removes the browser if the signed-in parent holds it, and otherwise changes nothing. |

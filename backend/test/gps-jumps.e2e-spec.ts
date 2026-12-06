@@ -104,10 +104,12 @@ describe('GPS jump rejection (e2e)', () => {
     offset: number,
     locationStatus: 'FRESH' | 'LAST_KNOWN',
   ) {
-    await readLocation().expect(200, {
+    const { body } = await readLocation().expect(200);
+    expect(body).toEqual({
       childId,
       location: { ...point, updatedAt: cloudTime(offset) },
       locationStatus,
+      freshForMs: locationStatus === 'FRESH' ? expect.any(Number) : null,
     });
   }
 
