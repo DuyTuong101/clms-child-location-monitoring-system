@@ -46,7 +46,7 @@ A jump leaves the stored point and its time unchanged and marks it suspect until
 
 ## Run the live demo receiver on Windows
 
-Each tester uses their own phone, Arduino Thing, private spreadsheet and Apps Script project, and local CLMS instance. Script properties apply to the project, so sharing a project also shares its CLMS destination.
+To try CLMS without a phone, use the [GPS simulator](../../backend/README.md#simulate-gps-without-a-phone) instead of these steps. Each tester uses their own phone, Arduino Thing, private spreadsheet and Apps Script project, and local CLMS instance. Script properties apply to the project, so sharing a project also shares its CLMS destination.
 
 ```text
 Arduino IoT Remote → Arduino Cloud Thing → Apps Script /exec → Quick Tunnel → local CLMS webhook
