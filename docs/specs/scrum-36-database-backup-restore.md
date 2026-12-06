@@ -69,9 +69,15 @@ Restore runs these steps in order. Any refusal before the last two steps leaves 
 
    A backup with an older schema version is accepted, and the next backend start upgrades it.
 3. Delete every parent session in the staging file (see [Sessions](#sessions)).
-4. If a database exists at `CLMS_DB_PATH`, open it with `locking_mode = EXCLUSIVE`, `BEGIN EXCLUSIVE`, and no busy timeout. Any other open connection (the API, the watchdog, or another CLMS command, in this or another process) makes this fail. Restore then removes the staging file, refuses, and asks the operator to stop the API and the watchdog. The lock is released before the swap. The short window between the check and the swap is accepted for a manual operator command.
+4. If a database exists at `CLMS_DB_PATH`, check that no other process is using it:
+   - Open it with `locking_mode = EXCLUSIVE`, `BEGIN EXCLUSIVE`, and no busy timeout.
+   - Any other open connection makes this fail as busy or locked: the API, the watchdog, or another CLMS command, in this or another process. Restore then refuses and asks the operator to stop the API and the watchdog.
+   - A current file that SQLite reports as damaged or not a database is replaced, because no process can be using it.
+   - Any other failure to open the current file is refused.
+   - The lock is released before the swap. The short window between the check and the swap is accepted for a manual operator command.
+   - The check runs SQLite's normal recovery, so a `-wal` left by a crashed backend is folded into the database file first. Committed changes are kept in the replaced database.
 5. Move the current database and any `-wal` and `-shm` files to `<database>.replaced-<UTC timestamp>`, `<database>.replaced-<UTC timestamp>-wal`, and `<database>.replaced-<UTC timestamp>-shm`. Nothing is deleted.
-6. Rename the staging file to `CLMS_DB_PATH`.
+6. Rename the staging file to `CLMS_DB_PATH`. If a move or this rename fails, restore moves the files already moved back to their original names.
 
 The required procedure is: stop the API and the watchdog, run restore, then start both again. The backend start migrates the restored file and returns it to WAL mode.
 
@@ -90,6 +96,7 @@ The required procedure is: stop the API and the watchdog, run restore, then star
 
 - The restore brings back everything recorded at backup time and loses every change made after it. That includes newer **audit records**, alerts, warnings, and positions.
 - Stored latest positions are older than the GPS freshness window, so with **monitoring** on the **geofence result** is `UNKNOWN` until a fresh report arrives. The watchdog opens a **monitoring interruption warning** as usual. This matches Answer 7.5: monitoring resumes only from current settings and a fresh position.
+- An **out-of-area alert** open at backup time stays open in the database. The website shows it only while the result is `OUTSIDE`, so it reappears, with the same alert, when the next report is still outside. An inside report closes it as usual.
 - Pending **notification deliveries** resume under the [SCRUM-24 retry rules](scrum-24-notification-retry.md#delivery-states). A delivery whose retry window has ended becomes an **expired delivery**.
 
 ### Commands
@@ -112,10 +119,10 @@ Test external behavior at the HTTP boundary with Vitest and Supertest, using the
 
    With the app still open, back up and then accept another GPS report. The backup passes an integrity check and holds the alert and the delivery. The command refuses an existing target and a missing database and writes nothing.
 2. **Restore after data loss.** Close the app, delete the database and its `-wal` and `-shm` files, restore, and start the app again. Over HTTP, the parent signs in and reads the profile, pairing, geofence, monitoring setting, and open alert. The delivery is still pending in the database. The old session cookie gets `401`.
-3. **Restore guards.** While the app is open, restore refuses and the database is unchanged. Restore refuses a file that is not SQLite, a database with schema version 0, and a backup from a newer schema; the current database is unchanged each time. With an existing database, restore moves it and its `-wal` and `-shm` files to the `.replaced-` names and leaves no staging file.
+3. **Restore guards.** While the app is open, restore refuses and the database is unchanged. Restore refuses a file that is not SQLite, a damaged backup, a database with schema version 0, a backup from a newer schema, and a missing backup; the current database is unchanged each time. It also refuses when the current database path cannot be opened. With an existing database, restore moves it to the `.replaced-` name and leaves no staging file. A current file that is not a database is replaced. After a simulated crash, the replaced database and its `-shm` file keep the backend's last committed report.
 4. **Commands.** A smoke run of the compiled commands against a built backend checks the printed paths and the usage errors.
 
-Run the backend lint, typecheck, unit tests, HTTP E2E tests, and build. Rehearse a backup and restore on the demo database with the API and watchdog running, and record the result in the [acceptance checklist](../acceptance/clms-demo-1.md).
+Run the backend lint, typecheck, unit tests, HTTP E2E tests, and build. Rehearse a backup and restore with the compiled API and watchdog running on a rehearsal database, with no real parent data, and record the result in the [acceptance checklist](../acceptance/clms-demo-1.md).
 
 ## Out of Scope
 
@@ -127,5 +134,5 @@ Run the backend lint, typecheck, unit tests, HTTP E2E tests, and build. Rehearse
 
 ## Further Notes
 
-- The Demo 1 traceability in the [Demo 1 spec](clms-demo-1.md) records SCRUM-36 against SEC3 and Availability once this ticket is implemented.
+- The Demo 1 traceability in the [Demo 1 spec](clms-demo-1.md) records SCRUM-36 in its own recovery row.
 - SCRUM-40 cites this spec and the acceptance record for the recovery part of Answers 5 and 7.

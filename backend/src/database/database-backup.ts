@@ -18,8 +18,10 @@ const busyTimeoutMs = 5000;
 const databaseCompanions = ['', '-wal', '-shm'];
 const sqliteBusy = 5;
 const sqliteLocked = 6;
+const sqliteCorrupt = 11;
+const sqliteNotADatabase = 26;
 
-export function backupTimestamp(now: Date): string {
+export function fileTimestamp(now: Date): string {
   return now
     .toISOString()
     .replace(/[-:]/g, '')
@@ -114,12 +116,11 @@ function prepareStaging(backupPath: string, stagingPath: string): void {
   syncFile(stagingPath);
 }
 
-function isBusy(error: unknown): boolean {
-  const code = (error as { errcode?: unknown }).errcode;
-  return code === sqliteBusy || code === sqliteLocked;
+function errorCode(error: unknown): unknown {
+  return (error as { errcode?: unknown }).errcode;
 }
 
-function ensureUnused(databasePath: string): void {
+function refuseIfInUse(databasePath: string): void {
   let database: DatabaseSync | undefined;
   try {
     database = new DatabaseSync(databasePath, { timeout: 0 });
@@ -127,9 +128,15 @@ function ensureUnused(databasePath: string): void {
     database.exec('BEGIN EXCLUSIVE');
     database.exec('COMMIT');
   } catch (error) {
-    if (isBusy(error)) {
+    const code = errorCode(error);
+    if (code === sqliteBusy || code === sqliteLocked) {
       throw new DatabaseBackupError(
         'The database is in use. Stop the API and the watchdog, then restore again.',
+      );
+    }
+    if (code !== sqliteCorrupt && code !== sqliteNotADatabase) {
+      throw new DatabaseBackupError(
+        `${databasePath} cannot be opened to check that it is unused.`,
       );
     }
   } finally {
@@ -137,12 +144,25 @@ function ensureUnused(databasePath: string): void {
   }
 }
 
-function moveAside(databasePath: string, replacedPath: string): void {
-  for (const suffix of databaseCompanions) {
-    if (existsSync(`${databasePath}${suffix}`)) {
-      renameSync(`${databasePath}${suffix}`, `${replacedPath}${suffix}`);
+function moveAside(databasePath: string, replacedPath: string): () => void {
+  const moved: Array<[string, string]> = [];
+  const undo = () => {
+    for (const [from, to] of moved.reverse()) {
+      renameSync(to, from);
     }
+  };
+  try {
+    for (const suffix of databaseCompanions) {
+      if (existsSync(`${databasePath}${suffix}`)) {
+        renameSync(`${databasePath}${suffix}`, `${replacedPath}${suffix}`);
+        moved.push([`${databasePath}${suffix}`, `${replacedPath}${suffix}`]);
+      }
+    }
+  } catch (error) {
+    undo();
+    throw error;
   }
+  return undo;
 }
 
 export function restoreDatabase({
@@ -159,12 +179,18 @@ export function restoreDatabase({
   try {
     prepareStaging(backupPath, stagingPath);
     let replacedPath: string | null = null;
+    let undoMove: () => void = () => undefined;
     if (existsSync(databasePath)) {
-      ensureUnused(databasePath);
-      replacedPath = `${databasePath}.replaced-${backupTimestamp(now)}`;
-      moveAside(databasePath, replacedPath);
+      refuseIfInUse(databasePath);
+      replacedPath = `${databasePath}.replaced-${fileTimestamp(now)}`;
+      undoMove = moveAside(databasePath, replacedPath);
     }
-    renameSync(stagingPath, databasePath);
+    try {
+      renameSync(stagingPath, databasePath);
+    } catch (error) {
+      undoMove();
+      throw error;
+    }
     return { replacedPath };
   } finally {
     rmSync(stagingPath, { force: true });

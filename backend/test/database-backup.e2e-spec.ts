@@ -1,6 +1,7 @@
 import {
   copyFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -451,6 +452,57 @@ describe('Database backup and restore (e2e)', () => {
 
         await startApp();
         expect(await readLatestLon(await signIn())).toBe(outside.lon);
+      });
+
+      it('refuses when the current database cannot be opened', () => {
+        loseDatabase();
+        mkdirSync(databasePath);
+
+        expect(() =>
+          restoreDatabase({ databasePath, backupPath, now: new Date(start) }),
+        ).toThrow(DatabaseBackupError);
+
+        expect(databaseFiles()).toEqual(['demo.sqlite']);
+        expect(
+          existsSync(join(databasePath, '..', 'demo.sqlite.restoring')),
+        ).toBe(false);
+      });
+
+      it('keeps the committed changes of a crashed backend in the replaced database', async () => {
+        await startApp();
+        await sendPosition('before-crash', 2_000, outside).expect(204);
+        const crash = join(directory, 'crash');
+        mkdirSync(crash);
+        for (const name of databaseFiles()) {
+          copyFileSync(join(directory, name), join(crash, name));
+        }
+        await stopApp();
+        for (const name of readdirSync(crash)) {
+          copyFileSync(join(crash, name), join(directory, name));
+        }
+
+        const { replacedPath } = restoreDatabase({
+          databasePath,
+          backupPath,
+          now: new Date(start),
+        });
+
+        expect(databaseFiles()).toEqual([
+          'demo.sqlite',
+          'demo.sqlite.replaced-20260101T000000Z',
+          'demo.sqlite.replaced-20260101T000000Z-shm',
+        ]);
+        const replaced = new DatabaseSync(replacedPath!, { readOnly: true });
+        try {
+          expect(
+            replaced
+              .prepare('SELECT event_id AS eventId FROM arduino_gps_events')
+              .all()
+              .map(({ eventId }) => eventId),
+          ).toContain('before-crash');
+        } finally {
+          replaced.close();
+        }
       });
 
       it('accepts a backup from an older CLMS version', async () => {

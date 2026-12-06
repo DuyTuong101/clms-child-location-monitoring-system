@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import {
   backupDatabase,
-  backupTimestamp,
+  fileTimestamp,
   DatabaseBackupError,
 } from './database-backup.js';
 import { configuredDatabasePath } from './sqlite-database.js';
@@ -29,13 +29,14 @@ if (!parsed?.success) {
   console.error('Usage: npm run demo:backup-database -- [--out <path>]');
   process.exitCode = 1;
 } else {
+  const databasePath = configuredDatabasePath();
   const outPath = resolve(
     parsed.data.out ??
-      join('.data', 'backups', `clms-${backupTimestamp(new Date())}.sqlite`),
+      join('.data', 'backups', `clms-${fileTimestamp(new Date())}.sqlite`),
   );
   try {
     console.log(
-      `Backed up ${configuredDatabasePath()} to ${backupDatabase({ databasePath: configuredDatabasePath(), outPath })}`,
+      `Backed up ${databasePath} to ${backupDatabase({ databasePath, outPath })}`,
     );
   } catch (error) {
     if (!(error instanceof DatabaseBackupError)) {
