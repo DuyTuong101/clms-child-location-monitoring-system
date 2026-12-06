@@ -84,7 +84,7 @@ erDiagram
 
 ## Migration v4
 
-The startup migrator adds three `STRICT` tables and the code lookup index in one transaction. It preserves existing accounts, sessions, and profiles. Profile deletion cascades to its codes and pairing. A device remains referenced while a code or pairing uses it. Timestamps use integer Unix milliseconds. See the [SQLite migration](../../backend/src/database/sqlite-database.ts) for the executable schema and [ADR 0004](../adr/0004-let-parents-unpair-a-childs-device.md), which supersedes ADR 0002, for the identity and cardinality decision.
+The startup migrator adds three `STRICT` tables and the code lookup index in one transaction. It preserves existing accounts, sessions, and profiles. Profile deletion cascades to its codes and pairing. A device remains referenced while a code or pairing uses it. Timestamps use integer Unix milliseconds. See the [SQLite migration](../../backend/src/database/sqlite-database.ts) for the executable schema and [ADR 0002](../adr/0002-bind-pairings-to-arduino-identity.md) and [ADR 0004](../adr/0004-let-parents-unpair-a-childs-device.md) for the identity and cardinality decisions.
 
 ## Pairing transaction
 

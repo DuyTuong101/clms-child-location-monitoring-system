@@ -142,7 +142,7 @@ export class ChildPairings {
       this.database.connection
         .prepare('DELETE FROM child_device_pairings WHERE child_profile_id = ?')
         .run(owner.profileId);
-      this.geofences.forgetDevicePosition(owner.profileId);
+      this.geofences.holdForRemovedPosition(owner.profileId);
     });
   }
 }
