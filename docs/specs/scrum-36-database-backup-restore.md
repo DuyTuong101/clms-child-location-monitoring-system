@@ -95,6 +95,7 @@ The required procedure is: stop the API and the watchdog, run restore, then star
 ### After a restore
 
 - The restore brings back everything recorded at backup time and loses every change made after it. That includes newer **audit records**, alerts, warnings, and positions.
+- A restore can bring back **audit records** that [SCRUM-38](scrum-38-audit-retention.md) pruned after the backup was taken, including records older than its 90-day retention. After each restore, run `npm run demo:audit-prune` so the restored database meets the retention policy again. Backups kept longer than 90 days hold expired records until they are deleted.
 - Stored latest positions are older than the GPS freshness window, so with **monitoring** on the **geofence result** is `UNKNOWN` until a fresh report arrives. The watchdog opens a **monitoring interruption warning** as usual. This matches Answer 7.5: monitoring resumes only from current settings and a fresh position.
 - An **out-of-area alert** open at backup time stays open in the database. The website shows it only while the result is `OUTSIDE`, so it reappears, with the same alert, when the next report is still outside. An inside report closes it as usual.
 - Pending **notification deliveries** resume under the [SCRUM-24 retry rules](scrum-24-notification-retry.md#delivery-states). A delivery whose retry window has ended becomes an **expired delivery**.

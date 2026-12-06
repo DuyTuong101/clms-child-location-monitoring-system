@@ -76,7 +76,8 @@ npm run demo:backup-database -- --out <path>
 To restore, stop the API and the watchdog first, because restore refuses while
 any process has the database open. Then start both again; every parent signs in
 again. The replaced database stays beside the restored one as
-`<database>.replaced-<UTC time>`.
+`<database>.replaced-<UTC time>`. Then run `npm run demo:audit-prune`, because
+the backup may hold audit records past their retention.
 
 ```bash
 npm run demo:restore-database -- --from <path>
