@@ -13,7 +13,7 @@ The parent who owns a child profile can **unpair** its device on the website aft
 ## User Stories
 
 1. As a parent, I want to unpair my child's device on the website so that CLMS stops trusting a phone my child no longer carries.
-2. As a parent, I want to see which device is paired before I unpair it so that I confirm the physical device I mean.
+2. As a parent, I want to see when the paired device was paired before I unpair it so that I confirm the physical device I mean.
 3. As a parent, I want to tick a confirmation before unpairing so that one stray click cannot remove the pairing.
 4. As a parent, I want to be told before I confirm that the location is cleared, any alert closes, and monitoring shows `UNKNOWN` so that the outcome does not surprise me.
 5. As a parent, I want the map to show no position after unpairing so that a location from the old phone is never presented as my child's.
@@ -49,7 +49,7 @@ The parent who owns a child profile can **unpair** its device on the website aft
   | The profile is unknown or owned by another parent | `404` | Nothing changes. |
   | No valid session, or a cross-origin write | `401`, `403` | Existing session and origin rules, nothing changes. |
 
-- The website must show the paired device ID and require a ticked confirmation before sending the request. The device ID in the body is the server-side part of the parent's confirmation and protects against a stale page.
+- The website must require a ticked confirmation that names the child and the pairing time before sending the request. The website never shows device IDs, as the CLMS-FE parent-facing rules require, so it sends the device ID it read from the pairing GET. That ID is the server-side part of the parent's confirmation and protects against a stale page.
 
 ### What unpairing changes
 
@@ -69,7 +69,7 @@ All changes happen in one `BEGIN IMMEDIATE` transaction, so GPS ingestion sees e
 
 ### Website
 
-- On the child profile page, the paired device card gains **Unpair device**. It opens a confirmation panel that names the device ID and states the consequences: the location is cleared, any out-of-area alert closes, monitoring shows `UNKNOWN` until a new device reports, and a new device needs a code from the operator. **Unpair** stays disabled until the parent ticks the confirmation; **Cancel** closes the panel.
+- On the child profile page, the paired device card gains **Unpair device**. It opens a confirmation panel that states the consequences: the location is cleared, any out-of-area alert closes, monitoring shows Unknown until a newly paired device sends a location, and pairing again needs a new code. Its checkbox names the child and the pairing time. **Unpair** without the tick shows an error on the checkbox, as the pairing form does; **Cancel** closes the panel.
 - After `204`, the card shows the pairing form with the notice "Device unpaired." The map, monitoring status, and alert bar refresh at once instead of waiting for the next poll.
 - After `409`, the card rereads the pairing and shows "A different device is now paired. Check it before unpairing." Other failures follow the existing pairing error handling, and `404` shows the existing unavailable-profile state.
 

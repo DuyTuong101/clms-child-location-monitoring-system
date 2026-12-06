@@ -84,13 +84,17 @@ erDiagram
 
 ## Migration v4
 
-The startup migrator adds three `STRICT` tables and the code lookup index in one transaction. It preserves existing accounts, sessions, and profiles. Profile deletion cascades to its codes and pairing. A device remains referenced while a code or pairing uses it. Timestamps use integer Unix milliseconds. See the [SQLite migration](../../backend/src/database/sqlite-database.ts) for the executable schema and [ADR 0002](../adr/0002-bind-pairings-to-arduino-identity.md) for the identity and cardinality decision.
+The startup migrator adds three `STRICT` tables and the code lookup index in one transaction. It preserves existing accounts, sessions, and profiles. Profile deletion cascades to its codes and pairing. A device remains referenced while a code or pairing uses it. Timestamps use integer Unix milliseconds. See the [SQLite migration](../../backend/src/database/sqlite-database.ts) for the executable schema and [ADR 0004](../adr/0004-let-parents-unpair-a-childs-device.md), which supersedes ADR 0002, for the identity and cardinality decision.
 
 ## Pairing transaction
 
 Issuance registers the device if needed, supersedes the previous unused code for the target device and profile, and inserts the new digest in one write transaction.
 
 Redemption starts with `BEGIN IMMEDIATE`. It checks the signed-in parent's ownership, finds an eligible code scoped to the profile, and rejects an existing pairing on either side. It then marks the eligible code consumed and inserts the association before committing. A failed insert rolls back consumption. A second writer using the same code sees the first writer's committed result.
+
+## Unpairing transaction
+
+Unpairing starts with `BEGIN IMMEDIATE`. It checks the signed-in parent's ownership and that the paired device matches the request, then deletes the pairing. The delete cascades to the stored position and the seen event IDs. In the same transaction, an enabled geofence result becomes `UNKNOWN`, the open alert row is deleted, and an open monitoring warning is resolved. The device row and its Thing stay, so the operator can issue a new code for it. See [ADR 0004](../adr/0004-let-parents-unpair-a-childs-device.md).
 
 ## Migration v5
 
