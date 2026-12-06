@@ -25,7 +25,7 @@ A dedicated GitHub Actions workflow audits the backend's production dependencies
 11. As a member of the CLMS team, I want Dependabot to update the GitHub Actions our workflows use so that the CI tooling itself stays patched.
 12. As a reviewer, I want minor and patch updates grouped into one pull request per ecosystem so that a two-day sprint is not flooded with update pull requests.
 13. As a reviewer, I want each major update in its own pull request so that breaking changes get a focused review.
-14. As a member of the CLMS team, I want Dependabot commits titled `chore(deps): …` so that they follow the repository's Conventional Commits rule.
+14. As a member of the CLMS team, I want Dependabot commits titled `chore(deps): …` or `chore(deps-dev): …` so that they follow the repository's Conventional Commits rule.
 15. As a member of the CLMS team, I want Dependabot to leave the `frontend` submodule pin alone so that the team keeps choosing which CLMS-FE revision the backend is tested with.
 16. As a reviewer of the Demo 1 traceability, I want a row for Answer 3.2 dependency scanning that names this ticket so that the requirement has a recorded verification.
 17. As a reviewer, I want the current audit result, including the development-only findings outside the gate, recorded in the acceptance checklist so that the starting point is documented.
@@ -60,7 +60,7 @@ A dedicated GitHub Actions workflow audits the backend's production dependencies
 - Version updates for two ecosystems: `npm` in `backend/` and `github-actions` at the repository root.
 - Both run weekly on Monday in the `Asia/Ho_Chi_Minh` time zone.
 - Minor and patch updates are grouped into one pull request per ecosystem. Each major update gets its own pull request.
-- Commit messages use the prefix `chore` with the `deps` scope, giving `chore(deps): …`.
+- Commit messages use the prefix `chore` with Dependabot's scope included, giving `chore(deps): …` for production packages and Actions and `chore(deps-dev): …` for development packages.
 - The `gitsubmodule` ecosystem is not configured, so the `frontend` pin changes only by hand.
 - Dependabot reads its configuration from the default branch, so update pull requests start only after this change is merged.
 
