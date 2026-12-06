@@ -61,7 +61,7 @@ cd frontend
 npm run dev
 ```
 
-Open `http://localhost:3000/health`. It should answer `{"status":"ok","watchdog":"running"}`; `"stale"` means the watchdog terminal is not running. Then open `http://localhost:5173`. Always use `localhost`, not `127.0.0.1`, so the session cookie and browser notifications work.
+Open `http://localhost:3000/health`. It should answer `{"status":"ok","watchdog":"running"}`; `"stale"` means the watchdog terminal is not running. Then open `http://localhost:5173`, or the address Vite prints if that port is taken. Always use `localhost`, not `127.0.0.1`, so the session cookie and browser notifications work.
 
 Restart the API and the watchdog after you change `backend/.env` or pull backend changes (run `npm run build` first). The website reloads by itself.
 
@@ -75,14 +75,14 @@ Restart the API and the watchdog after you change `backend/.env` or pull backend
    npm run demo:issue-pairing-code -- <child-id> simulated-phone simulated-thing
    ```
 
-4. On the child's profile, enter the printed 12-character code under pairing. The code is single-use and expires after 30 minutes.
+4. On the child's profile, under **Paired device**, enter the printed 12-character code, tick the confirmation that the code is for the child's device, and choose **Pair device**. The code is single-use and expires after 30 minutes.
 5. Start the simulator from `backend/`. It sends one report a second until you press Ctrl+C:
 
    ```powershell
    npm run demo:simulate-gps
    ```
 
-   The map shows the child at a fixed point in Ho Chi Minh City until you save an allowed area. After that the simulator keeps the child inside the area. Stop it and run it again with `-- --where outside` to walk the child out.
+   The map shows the child at a fixed point in Ho Chi Minh City until you save an allowed area. After that the simulator keeps the child inside the area. Stop it and run it again with `-- --where outside` to walk the child out. Run one simulator per device: two at once pull the child back and forth.
 
 The simulator reads the token, device IDs, port and database from `backend/.env`, finds the child the device is paired with, and posts Arduino-shaped reports to the API with the current time. It never prints the token. The [backend README](backend/README.md#simulate-gps-without-a-phone) lists its options and the rules it follows.
 
@@ -121,7 +121,7 @@ The marker and allowed area show, but no streets. Your network's DNS cannot reso
 - Use another network, such as a phone hotspot.
 - Load tiles from another provider whose terms allow it: set `VITE_CLMS_TILE_URL` to its Leaflet tile URL template, such as `https://<host>/{z}/{x}/{y}.png`, in the terminal before `npm run dev`. In PowerShell: `$env:VITE_CLMS_TILE_URL = '<template>'`.
 
-Check with `nslookup tile.openstreetmap.org`; a `Non-existent domain` answer confirms the cause.
+Check with `nslookup tile.openstreetmap.org`. A `Non-existent domain` answer, while `nslookup tile.openstreetmap.org 1.1.1.1` returns addresses, confirms the cause.
 
 ### Other problems
 
@@ -134,6 +134,7 @@ Check with `nslookup tile.openstreetmap.org`; a `Non-existent domain` answer con
 | `frontend/` is empty or `npm ci` finds no `package.json` | Run `git submodule update --init` from the repository root. |
 | The simulator says the device is not paired | Issue and redeem a pairing code for that device, against the same database as the API. |
 | The simulator says the token or device is refused | The API was started before `backend/.env` changed. Restart it. |
+| The child jumps between two places | Another simulator for the same device is still running. Close it; on Windows, check Task Manager for a leftover `node` process. |
 | Sign-in says too many attempts | Wait the time shown, or lower `CLMS_RATE_LIMIT_LOGIN_WINDOW_SECONDS` in `backend/.env` and restart the API. |
 | `EADDRINUSE` on port 3000 or 5173 | An earlier copy is still running. Close its terminal. |
 
