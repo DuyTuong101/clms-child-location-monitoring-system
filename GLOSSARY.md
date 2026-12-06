@@ -52,6 +52,10 @@ One independently designed way of deciding whether a position lies within a **ge
 
 The time from a GPS report being sent to CLMS until CLMS confirms that the report's **geofence result** is stored and readable.
 
+**Alert-to-push latency**
+
+The time from a GPS report that opens an **out-of-area alert** being sent to CLMS until the push service receives that alert's **notification delivery**.
+
 **GPS jump**
 
 A GPS report placing the child farther from the last accepted position than any plausible movement allows in the elapsed time. CLMS does not accept it as the child's position.

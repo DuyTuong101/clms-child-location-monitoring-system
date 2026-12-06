@@ -10,11 +10,39 @@ export type LoadSettings = {
   durationSeconds: number;
 };
 
-export type LoadTarget = LoadSettings & {
+export type LoadEndpoint = {
   baseUrl: string;
-  database: SqliteDatabase;
   webhookToken: string;
 };
+
+export type LoadTarget = LoadSettings &
+  LoadEndpoint & {
+    database: SqliteDatabase;
+  };
+
+export type LoadTiming = Pick<
+  LoadSettings,
+  'warmupSeconds' | 'durationSeconds'
+>;
+
+export type AcceptedReport = {
+  updatedAt: number;
+  inside: boolean;
+  sentAt: number;
+  scheduledAt: number;
+};
+
+export type LoadStream = {
+  intervalMs: number;
+  send(scheduledAt: number): Promise<void>;
+};
+
+export type LoadOptions = {
+  streams?: LoadStream[];
+  onAccepted?: (device: LoadDevice, report: AcceptedReport) => void;
+};
+
+export type MeasuredLoad = LoadReport & { measureFrom: number };
 
 export type LatencySummary = {
   samples: number;
@@ -42,15 +70,22 @@ export type LoadReport = {
 
 type Method = 'GET' | 'POST' | 'PUT';
 type RequestOptions = { body?: unknown; cookie?: string };
-type Reply = { response?: Response; body?: unknown; elapsedMs: number };
+export type Reply = {
+  response?: Response;
+  body?: unknown;
+  sentAt: number;
+  elapsedMs: number;
+};
 type Point = { lat: number; lon: number };
 type Shape = 'CIRCLE' | 'POLYGON';
 type GeofenceBody =
   | { type: 'CIRCLE'; center: Point; radiusMeters: number }
   | { type: 'POLYGON'; points: Point[] };
 type ChildResource = 'location' | 'geofence';
-type Device = {
+export type LoadDevice = {
   index: number;
+  parentId: string;
+  email: string;
   deviceId: string;
   thingId: string;
   childId: string;
@@ -66,9 +101,11 @@ export const pollIntervalMs = 2_000;
 const childResources: ChildResource[] = ['location', 'geofence'];
 const insideStreak = 10;
 const requestTimeoutMs = 10_000;
-const cloudUpdateLeadMs = 100;
+export const cloudUpdateLeadMs = 100;
 const setupConcurrency = 10;
 const parentPassword = 'Load-test-fictitious-password';
+export const loadParentEmail = (index: number) =>
+  `load-parent-${index + 1}@example.test`;
 const center: Point = { lat: 10.77, lon: 106.66 };
 const insidePoint: Point = { lat: center.lat + 0.00085, lon: center.lon };
 const outsidePoint: Point = { lat: center.lat + 0.00115, lon: center.lon };
@@ -91,6 +128,27 @@ export function loadDeviceIds(count: number): string[] {
     { length: count },
     (_, index) => `load-device-${index + 1}`,
   );
+}
+
+export function gpsReport(
+  device: Pick<LoadDevice, 'deviceId' | 'thingId'>,
+  position: Point,
+  updatedAt: number,
+) {
+  return {
+    event_id: randomUUID(),
+    webhook_id: 'load-webhook',
+    device_id: device.deviceId,
+    thing_id: device.thingId,
+    values: [
+      {
+        id: 'load-gps',
+        name: 'Gps',
+        value: position,
+        updated_at: new Date(updatedAt).toISOString(),
+      },
+    ],
+  };
 }
 
 export function summarize(latencies: number[]): LatencySummary {
@@ -116,7 +174,7 @@ function parseJson(text: string): unknown {
   }
 }
 
-class LoadClient {
+export class LoadClient {
   readonly failures: Omit<LoadErrors, 'mismatches'> = {
     status: {},
     network: 0,
@@ -149,10 +207,11 @@ class LoadClient {
       return {
         response,
         body: parseJson(text),
+        sentAt: startedAt,
         elapsedMs: performance.now() - startedAt,
       };
     } catch {
-      return { elapsedMs: performance.now() - startedAt };
+      return { sentAt: startedAt, elapsedMs: performance.now() - startedAt };
     }
   }
 
@@ -172,7 +231,7 @@ class LoadClient {
     return reply as Required<Reply>;
   }
 
-  readChild(device: Device, resource: ChildResource): Promise<Reply> {
+  readChild(device: LoadDevice, resource: ChildResource): Promise<Reply> {
     return this.send('GET', `/children/${device.childId}/${resource}`, {
       cookie: device.cookie,
     });
@@ -218,9 +277,9 @@ async function prepareDevice(
   database: SqliteDatabase,
   index: number,
   deviceId: string,
-): Promise<Device> {
+): Promise<LoadDevice> {
   const number = index + 1;
-  const email = `load-parent-${number}@example.test`;
+  const email = loadParentEmail(index);
   const credentials = { email, password: parentPassword };
   const registration = await client.require(
     'registration',
@@ -267,6 +326,8 @@ async function prepareDevice(
   );
   return {
     index,
+    parentId,
+    email,
     deviceId,
     thingId,
     childId,
@@ -276,12 +337,15 @@ async function prepareDevice(
   };
 }
 
-function isInside(device: Device): boolean {
+function isInside(device: LoadDevice): boolean {
   const position = device.reportsSent + (device.index % insideStreak);
   return Math.floor(position / insideStreak) % 2 === 0;
 }
 
-async function verify(client: LoadClient, device: Device): Promise<boolean> {
+async function verify(
+  client: LoadClient,
+  device: LoadDevice,
+): Promise<boolean> {
   const [location, geofence] = await Promise.all(
     childResources.map(async (resource) => {
       const { response, body } = await client.readChild(device, resource);
@@ -306,32 +370,55 @@ async function verify(client: LoadClient, device: Device): Promise<boolean> {
   );
 }
 
-export async function runGpsLatencyLoad(
-  target: LoadTarget,
-): Promise<LoadReport> {
-  const { baseUrl, database, webhookToken, ...settings } = target;
-  const client = new LoadClient(baseUrl);
-  const deviceIds = loadDeviceIds(settings.devices);
-  const devices: Device[] = [];
+export async function prepareLoadDevices(
+  target: Omit<LoadTarget, 'warmupSeconds' | 'durationSeconds'>,
+): Promise<LoadDevice[]> {
+  const client = new LoadClient(target.baseUrl);
+  const devices: LoadDevice[] = [];
   await inBatches(
-    deviceIds.map((deviceId, index) => ({ deviceId, index })),
+    loadDeviceIds(target.devices).map((deviceId, index) => ({
+      deviceId,
+      index,
+    })),
     async ({ deviceId, index }) => {
-      devices[index] = await prepareDevice(client, database, index, deviceId);
+      devices[index] = await prepareDevice(
+        client,
+        target.database,
+        index,
+        deviceId,
+      );
     },
   );
+  return devices;
+}
 
+export function errorCount(errors: LoadErrors): number {
+  return (
+    Object.values(errors.status).reduce((sum, count) => sum + count, 0) +
+    errors.network +
+    errors.mismatches
+  );
+}
+
+export async function measureLoad(
+  { baseUrl, webhookToken }: LoadEndpoint,
+  devices: LoadDevice[],
+  timing: LoadTiming,
+  { streams = [], onAccepted }: LoadOptions = {},
+): Promise<MeasuredLoad> {
+  const client = new LoadClient(baseUrl);
   const gpsLatencies: number[] = [];
   const readLatencies: number[] = [];
   const inFlight = new Set<Promise<void>>();
   const startedAt = performance.now();
-  const measureFrom = startedAt + settings.warmupSeconds * 1_000;
-  const stopAt = measureFrom + settings.durationSeconds * 1_000;
+  const measureFrom = startedAt + timing.warmupSeconds * 1_000;
+  const stopAt = measureFrom + timing.durationSeconds * 1_000;
   const track = (work: Promise<void>) => {
     inFlight.add(work);
     void work.finally(() => inFlight.delete(work));
   };
 
-  const sendReport = (device: Device, scheduledAt: number) => {
+  const sendReport = (device: LoadDevice, scheduledAt: number) => {
     const inside = isInside(device);
     device.reportsSent += 1;
     const updatedAt = Date.now() - cloudUpdateLeadMs;
@@ -339,22 +426,9 @@ export async function runGpsLatencyLoad(
     track(
       client
         .send('POST', `/webhooks/arduino/gps/${webhookToken}`, {
-          body: {
-            event_id: randomUUID(),
-            webhook_id: 'load-webhook',
-            device_id: device.deviceId,
-            thing_id: device.thingId,
-            values: [
-              {
-                id: 'load-gps',
-                name: 'Gps',
-                value: position,
-                updated_at: new Date(updatedAt).toISOString(),
-              },
-            ],
-          },
+          body: gpsReport(device, position, updatedAt),
         })
-        .then(({ response, elapsedMs }) => {
+        .then(({ response, elapsedMs, sentAt }) => {
           if (!client.succeeded(response, 204)) {
             return;
           }
@@ -367,11 +441,12 @@ export async function runGpsLatencyLoad(
           ) {
             device.newestAccepted = { updatedAt, inside };
           }
+          onAccepted?.(device, { updatedAt, inside, sentAt, scheduledAt });
         }),
     );
   };
 
-  const poll = (device: Device, scheduledAt: number) => {
+  const poll = (device: LoadDevice, scheduledAt: number) => {
     for (const resource of childResources) {
       track(
         client.readChild(device, resource).then(({ response, elapsedMs }) => {
@@ -385,24 +460,34 @@ export async function runGpsLatencyLoad(
 
   const schedule = (
     interval: number,
-    device: Device,
-    action: (device: Device, scheduledAt: number) => void,
+    offset: number,
+    action: (scheduledAt: number) => void,
   ) =>
     (async () => {
-      let next = startedAt + (device.index / settings.devices) * interval;
+      let next = startedAt + offset;
       while (next < stopAt) {
         await delay(Math.max(0, next - performance.now()));
-        action(device, next);
+        action(next);
         next += interval;
       }
     })();
 
-  await Promise.all(
-    devices.flatMap((device) => [
-      schedule(reportIntervalMs, device, sendReport),
-      schedule(pollIntervalMs, device, poll),
-    ]),
-  );
+  await Promise.all([
+    ...devices.flatMap((device) => {
+      const share = device.index / devices.length;
+      return [
+        schedule(reportIntervalMs, share * reportIntervalMs, (at) =>
+          sendReport(device, at),
+        ),
+        schedule(pollIntervalMs, share * pollIntervalMs, (at) =>
+          poll(device, at),
+        ),
+      ];
+    }),
+    ...streams.map((stream) =>
+      schedule(stream.intervalMs, 0, (at) => track(stream.send(at))),
+    ),
+  ]);
   while (inFlight.size > 0) {
     await Promise.all(inFlight);
   }
@@ -417,12 +502,8 @@ export async function runGpsLatencyLoad(
     ...client.failures,
     mismatches: devices.length - verifiedDevices,
   };
-  const errorCount =
-    Object.values(errors.status).reduce((sum, count) => sum + count, 0) +
-    errors.network +
-    errors.mismatches;
   return {
-    settings,
+    settings: { devices: devices.length, ...timing },
     gpsToResult,
     parentReads: summarize(readLatencies),
     errors,
@@ -434,6 +515,20 @@ export async function runGpsLatencyLoad(
     passed:
       gpsToResult.samples > 0 &&
       gpsToResult.p95 < latencyTargetMs &&
-      errorCount === 0,
+      errorCount(errors) === 0,
+    measureFrom,
   };
+}
+
+export async function runGpsLatencyLoad(
+  target: LoadTarget,
+): Promise<LoadReport> {
+  const { baseUrl, webhookToken, warmupSeconds, durationSeconds } = target;
+  const devices = await prepareLoadDevices(target);
+  const { measureFrom: _measureFrom, ...report } = await measureLoad(
+    { baseUrl, webhookToken },
+    devices,
+    { warmupSeconds, durationSeconds },
+  );
+  return report;
 }
