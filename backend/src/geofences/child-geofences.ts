@@ -344,6 +344,15 @@ export class ChildGeofences {
     }
   }
 
+  forgetDevicePosition(childId: string): void {
+    if (!this.database.connection.isTransaction) {
+      throw new Error('Unpairing must update monitoring in its transaction.');
+    }
+    this.holdForGpsJump(childId);
+    this.closeAlert(childId);
+    this.endInterruption(childId);
+  }
+
   holdForGpsJump(childId: string): void {
     this.database.connection
       .prepare(

@@ -3,7 +3,9 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Injectable,
   NotFoundException,
   Param,
@@ -14,7 +16,12 @@ import type { z } from 'zod';
 import { Audited } from '../audit/audited.js';
 import { CHILDREN_ROUTE } from '../configure-http.js';
 import { SqliteDatabase } from '../database/sqlite-database.js';
-import { digestPairingCode, pairingBody } from './pairing-codes.js';
+import { ChildGeofences } from '../geofences/child-geofences.js';
+import {
+  digestPairingCode,
+  pairingBody,
+  unpairingBody,
+} from './pairing-codes.js';
 
 type OwnedProfile = { parentId: string; profileId: string };
 
@@ -36,7 +43,10 @@ const redeemableCodePredicate = `
 
 @Injectable()
 export class ChildPairings {
-  constructor(private readonly database: SqliteDatabase) {}
+  constructor(
+    private readonly database: SqliteDatabase,
+    private readonly geofences: ChildGeofences,
+  ) {}
 
   get(owner: OwnedProfile): ChildPairing | null {
     const row = this.database.connection
@@ -119,6 +129,22 @@ export class ChildPairings {
       };
     });
   }
+
+  unpair(owner: OwnedProfile, deviceId: string): void {
+    this.database.transaction(() => {
+      const current = this.get(owner);
+      if (!current) {
+        return;
+      }
+      if (current.deviceId !== deviceId) {
+        throw new ConflictException();
+      }
+      this.database.connection
+        .prepare('DELETE FROM child_device_pairings WHERE child_profile_id = ?')
+        .run(owner.profileId);
+      this.geofences.forgetDevicePosition(owner.profileId);
+    });
+  }
 }
 
 @Controller(CHILDREN_ROUTE)
@@ -141,5 +167,16 @@ export class ChildPairingController {
     @Body({ schema: pairingBody }) { code }: z.infer<typeof pairingBody>,
   ): { pairing: ChildPairing } {
     return { pairing: this.pairings.pair({ parentId, profileId }, code) };
+  }
+
+  @Delete(':id/pairing')
+  @HttpCode(204)
+  unpair(
+    @CurrentUser('id') parentId: string,
+    @Param('id') profileId: string,
+    @Body({ schema: unpairingBody })
+    { deviceId }: z.infer<typeof unpairingBody>,
+  ): void {
+    this.pairings.unpair({ parentId, profileId }, deviceId);
   }
 }
