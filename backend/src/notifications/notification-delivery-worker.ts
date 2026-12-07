@@ -85,6 +85,8 @@ function pushMessage(row: DueDeliveryRow) {
       childId,
       childName,
       lastUpdatedAt: isoTime(row.lastPositionAt),
+      lat: row.lat,
+      lon: row.lon,
     },
   };
 }
@@ -204,7 +206,9 @@ export class NotificationDeliveryWorker
           `SELECT delivery.alert_id AS alertId, delivery.warning_id AS warningId,
                   delivery.endpoint, subscription.p256dh, subscription.auth, delivery.attempts,
                   coalesce(notification.child_profile_id, warning.child_profile_id) AS childId,
-                  profile.display_name AS childName, notification.lat, notification.lon,
+                  profile.display_name AS childName,
+                  coalesce(notification.lat, warning.last_lat) AS lat,
+                  coalesce(notification.lon, warning.last_lon) AS lon,
                   notification.reported_at AS reportedAt, warning.last_position_at AS lastPositionAt
            FROM notification_deliveries AS delivery
            LEFT JOIN alert_notifications AS notification ON notification.alert_id = delivery.alert_id

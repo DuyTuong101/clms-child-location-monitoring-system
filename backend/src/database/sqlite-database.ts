@@ -269,6 +269,19 @@ const migrations = [
     SELECT min(attempted_at) FROM notification_deliveries AS delivery
     WHERE delivery.warning_id = monitoring_warnings.id AND delivery.status = 'SENT'
   );`,
+  `ALTER TABLE monitoring_warnings ADD COLUMN last_lat REAL;
+  ALTER TABLE monitoring_warnings ADD COLUMN last_lon REAL;
+  UPDATE monitoring_warnings SET
+    last_lat = (
+      SELECT position.lat FROM child_latest_locations AS position
+      WHERE position.child_profile_id = monitoring_warnings.child_profile_id
+        AND position.updated_at = monitoring_warnings.last_position_at
+    ),
+    last_lon = (
+      SELECT position.lon FROM child_latest_locations AS position
+      WHERE position.child_profile_id = monitoring_warnings.child_profile_id
+        AND position.updated_at = monitoring_warnings.last_position_at
+    );`,
 ];
 
 @Injectable()

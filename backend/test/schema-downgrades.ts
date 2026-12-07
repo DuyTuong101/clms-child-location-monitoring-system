@@ -11,3 +11,8 @@ export const removeTwoStepVerification = `
   ALTER TABLE parent_sessions DROP COLUMN mfa;
   ALTER TABLE parent_sessions DROP COLUMN metadata;
 `;
+
+export const removeWarningPositions = `
+  ALTER TABLE monitoring_warnings DROP COLUMN last_lat;
+  ALTER TABLE monitoring_warnings DROP COLUMN last_lon;
+`;

@@ -21,6 +21,7 @@ import { SqliteDatabase } from '../src/database/sqlite-database.js';
 import { readSessionCookie } from './parent-session-cookie.js';
 import {
   removeFallbackEmails,
+  removeWarningPositions,
   removeTwoStepVerification,
 } from './schema-downgrades.js';
 
@@ -1097,7 +1098,7 @@ describe('Geofence monitoring (e2e)', () => {
     await app.close();
     const database = new DatabaseSync(join(dbDirectory, 'demo.sqlite'));
     try {
-      database.exec(`${removeFallbackEmails}${removeTwoStepVerification}
+      database.exec(`${removeWarningPositions}${removeFallbackEmails}${removeTwoStepVerification}
                      ALTER TABLE child_latest_locations DROP COLUMN after_gps_jump;
                      DROP TABLE notification_deliveries;
                      DROP TABLE watchdog_heartbeats;
@@ -1191,7 +1192,7 @@ describe('Geofence monitoring (e2e)', () => {
       });
       const { connection } = app.get(SqliteDatabase);
       const upgraded = connection.prepare('PRAGMA user_version').get();
-      expect(upgraded).toEqual({ user_version: 16 });
+      expect(upgraded).toEqual({ user_version: 17 });
       const migratedGeofence = connection
         .prepare(
           'SELECT result FROM child_geofences WHERE child_profile_id = ?',

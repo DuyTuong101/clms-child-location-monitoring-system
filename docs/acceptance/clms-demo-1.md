@@ -555,3 +555,20 @@ Verified locally on Node.js 22.23.2 on Windows 11 with isolated SQLite files and
 | Pending | Integrated GitHub CI | Verify Backend CI on the PR and on the merged revision. |
 
 Every timed case stayed within the 250 ms tolerance. See the [SCRUM-41 spec](../specs/scrum-41-expire-website-result.md). [SCRUM-41](https://clms-ase.atlassian.net/browse/SCRUM-41) tracks acceptance.
+
+## SCRUM-42 location in fallback emails and Vietnam time
+
+Verified locally on Node.js 22.23.2 on Windows 11 with isolated SQLite files, a scripted `PushSender` stub, a recording `EmailSender` stub, and headless Chrome. The warning position is migration 17. Backend lint, typecheck, 83 unit tests, 316 HTTP E2E tests, and build passed after merging `main` `3ae97cf`. Each new backend test failed before its implementation: the alert and boundary emails still read `UTC` with no position, the watchdog's warning email had no "Last known location", the `GPS_LOSS` push had no `lat` or `lon`, and the upgrade from schema version 16 left an open warning's position null without the backfill. CLMS-FE [PR #29](https://github.com/giabao182/CLMS-FE/pull/29) passed lint, 44 unit tests, typecheck, and build, and CLMS pins its merge commit `023e16e`. Its two new unit tests failed on `1 Jan 2026, 07:00:01 (GMT+7)` and on the second formatter in `public/sw.js`.
+
+| Status | Check | Observed result |
+| --- | --- | --- |
+| Pass | Alert email | The out-of-area email read "Demo Child A was outside the allowed area at 01 Jan 2026, 07:00:01.", then "Location when the alert started: 0, 0.0092" and "Map: https://www.openstreetmap.org/?mlat=0&mlon=0.0092#map=17/0/0.0092", then the push failure line and the profile link. The subject is unchanged. |
+| Pass | Vietnam time | Reports at `2026-09-30T16:59:59Z` and `2026-12-31T17:00:00Z` were emailed as `30 Sep 2026, 23:59:59` and `01 Jan 2027, 00:00:00`. The website formatter gave the same output and `Unavailable timestamp` for an unreadable value. A source scan found no other date formatting in CLMS-FE. |
+| Pass | Warning email | With the backend stopped, the watchdog's email gave "Last update 01 Jan 2026, 07:00:00.", "Last known location: 0, 0.0088", and its map link. A warning opened with no accepted position said "No location has been received." and had no position or link. |
+| Pass | Warning push | Each `GPS_LOSS` push carried `lat` and `lon` from the last accepted position, and `null` for both when none was ever accepted. The parent API's `monitoringWarning` is unchanged. |
+| Pass | Migration | An upgrade from schema version 16 filled the position of the open warning whose last update matched the child's latest location and left an older warning with a different time null. Every earlier upgrade test still reached version 17. |
+| Pass | Website in headless Chrome | All 15 browser suites in the CLMS-FE README passed against this backend. SCRUM-22 and SCRUM-23 showed "Reported 01 Jan 2026, 10:04:05" and the three-line warning body with "Last known location: 10.8, 106.7" through the bundled `/sw.js`. In SCRUM-35, the email received by the local mail server gave "Location when the alert started: 10.78, 106.66" and its OpenStreetMap link. |
+| Pending | Real mail provider | Repeat the SCRUM-35 Gmail rehearsal and confirm the inbox shows the position, the map link opens at the child's position, and the time reads in Vietnam time. |
+| Pending | Integrated GitHub CI | Verify Frontend CI on CLMS-FE PR #29 and Backend CI on the backend PR and on the merged revisions. |
+
+The SCRUM-35 "Content" row above records the email as it was before this change. See the [SCRUM-42 spec](../specs/scrum-42-alert-location-and-vietnam-time.md). [SCRUM-42](https://clms-ase.atlassian.net/browse/SCRUM-42) tracks acceptance.
