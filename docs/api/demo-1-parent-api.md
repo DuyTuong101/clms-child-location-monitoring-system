@@ -11,6 +11,8 @@ A signed-in parent can also add a child on the website with **Add child** on the
 
 ## Prepare and pair the phone
 
+To pair the simulated phone instead of a real one, follow the [root README](../../README.md#pair-the-simulated-phone-and-send-gps).
+
 1. Use the [pairing architecture](../architecture/demo-1-pairing.md) to find the phone setup and identify the Arduino device and Thing.
 2. From `backend/`, run `npm run demo:issue-pairing-code -- <child-id> <device-id> <thing-id>`. For a profile added on the website, the child ID is the last segment of its profile URL, `/dashboard/children/<child-id>`. Run the command against the same `CLMS_DB_PATH` used by the API. Give the printed code to the intended parent. See the [pairing policy](../specs/clms-demo-1.md#accounts-devices-and-location-reports) for expiry and reissue.
 3. With the owner's session, POST the code and GET the pairing to verify both Arduino IDs.
