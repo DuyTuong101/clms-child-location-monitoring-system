@@ -88,6 +88,35 @@ The simulator reads the token, device IDs, port and database from `backend/.env`
 
 To try every feature in a sensible order, follow the [feature checklist](docs/try-every-feature.md).
 
+## Turn on browser notifications
+
+Until the API has a VAPID key pair, the **Browser notifications** card on **Children overview** says "Browser notifications are not available right now." `npm run demo:prepare-env` creates a pair when all three push variables in `backend/.env` are empty. To set one yourself, for example in a `.env` made before that command existed:
+
+1. From `backend/`, run:
+
+   ```powershell
+   npx web-push generate-vapid-keys
+   ```
+
+   It prints a **Public Key** of 87 characters and a **Private Key** of 43 characters.
+
+2. Put them in `backend/.env`, with a contact address for the push service as the subject:
+
+   ```dotenv
+   CLMS_WEB_PUSH_PUBLIC_KEY=<Public Key>
+   CLMS_WEB_PUSH_PRIVATE_KEY=<Private Key>
+   CLMS_WEB_PUSH_SUBJECT=mailto:you@example.com
+   ```
+
+   The subject is `mailto:` followed by an address, or an `https://` URL. Set all three or none: the API and the watchdog refuse to start, naming the variable, when only some are set or one is invalid. Keep the private key as secret as the rest of `.env`.
+
+3. Restart the API and the watchdog.
+4. Reload the website. On **Children overview**, choose **Turn on notifications** and allow notifications when the browser asks. The card then says notifications are on for this browser. On Windows, also allow notifications for the browser under **Settings → System → Notifications**. If the card says notifications are blocked, allow them from the site settings icon next to the address bar and reload.
+
+Keep the key pair once parents use it. A new pair makes every existing browser subscription useless: the card shows notifications as off again, and each parent turns them on again.
+
+To rehearse the [fallback email](#send-fallback-email), leave the three push variables empty, or do not turn notifications on for that parent. With no browser to notify, CLMS sends the email within about a second of the alert or warning instead of after the 60-second delivery timeout.
+
 ## Send fallback email
 
 When a browser notification for an alert or warning is not sent within a minute, or the parent has no browser to send it to, CLMS emails the parent's account address once. To turn this on, set all three variables in `backend/.env` and restart the API and the watchdog. With a Gmail or Google Workspace account:
@@ -103,7 +132,7 @@ When a browser notification for an alert or warning is not sent within a minute,
 
    Make `CLMS_EMAIL_FROM` the same address as the account in the URL; Gmail rewrites or rejects any other sender. `CLMS_WEBSITE_URL` is the address the email links to.
 
-3. For testing, sign up on the website with that same Gmail address, so the email lands in an inbox you can read. A fictitious `example.test` parent never receives mail.
+3. For testing, sign up on the website with that same Gmail address, so the email lands in an inbox you can read. A fictitious `example.test` parent never receives mail. To get the email at once rather than after a minute, leave browser notifications off for that parent.
 
 The API and the watchdog refuse to start, naming the variable, if only some of the three are set or one is invalid. Leave all three empty to run without email. The [SCRUM-35 spec](docs/specs/scrum-35-fallback-email.md) has the full rules.
 
@@ -128,6 +157,7 @@ Check with `nslookup tile.openstreetmap.org`. A `Non-existent domain` answer, wh
 | Symptom | Fix |
 | --- | --- |
 | `.env: not found` | Run `npm run demo:prepare-env` in `backend/`. |
+| The overview says browser notifications are not available right now | The API has no push keys. [Turn on browser notifications](#turn-on-browser-notifications). |
 | The API stops with `CLMS_MFA_ENCRYPTION_KEY` or a `CLMS_WEB_PUSH_`, `CLMS_SMTP_URL` or rate-limit variable named | Fix or empty that variable in `backend/.env`; push and email variables are all set or all empty. |
 | `/health` shows `"watchdog":"stale"` | Start `npm run start:watchdog:env` in `backend/`. |
 | The website shows errors on every page | The API is not running on port 3000. Start it, or set `CLMS_API_TARGET` for Vite if you changed `PORT`. |
