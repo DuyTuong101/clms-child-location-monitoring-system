@@ -1,17 +1,30 @@
 # CLMS Backend
 
-Run the NestJS API for Demo 1 with Node.js 22.23.x and npm.
+Run the NestJS API for Demo 1 with Node.js 22.23.x and npm. To run the whole
+system, with the watchdog, the website and simulated GPS, follow the
+[root README](../README.md).
 
 ## Run locally
 
-Set `CLMS_MFA_ENCRYPTION_KEY` as described below, then run these commands from
-the repository root.
+From the repository root, install, build, and create `backend/.env` with the
+local keys filled in, then start the API in watch mode with `.env` loaded:
 
 ```bash
 cd backend
 npm ci
-npm run start:dev
+npm run build
+npm run demo:prepare-env
+npm run start:dev:env
 ```
+
+`npm run demo:prepare-env` copies `.env.example` to `.env` if it is missing and
+fills only empty values: `CLMS_MFA_ENCRYPTION_KEY`, a `CLMS_WEB_PUSH_` key pair
+when none of the three push variables is set, `CLMS_ARDUINO_WEBHOOK_TOKEN`, and
+`CLMS_ARDUINO_WEBHOOK_DEVICE_ID=simulated-phone`. It prints the names it filled,
+never the values. `npm run start:dev:env` rebuilds `dist/` on every change. Once
+it has started, run `npm run start:watchdog:env` in a second terminal, and
+restart it after changing watchdog code. `npm run start:dev` starts without
+`.env`, so set the variables in that terminal yourself.
 
 Open `http://localhost:3000/health` and check that the loopback API returns
 `{"status":"ok","watchdog":"running"}`. It returns `503` when the SQLite database
@@ -30,7 +43,8 @@ described in the [SCRUM-22 spec](../docs/specs/scrum-22-push-alerts.md#sending).
 The backend refuses to start without `CLMS_MFA_ENCRYPTION_KEY`, the key that
 encrypts parents' authenticator keys for
 [two-step verification](../docs/specs/scrum-32-two-step-verification.md#encryption-key).
-Generate one once from `backend/` and keep it with the database, outside the
+`npm run demo:prepare-env` generates one. To generate one yourself, run this
+once from `backend/` and keep the key with the database, outside the
 repository:
 
 ```bash
@@ -45,7 +59,8 @@ To email parents when a push cannot reach them, set `CLMS_SMTP_URL`
 (`smtp://` or `smtps://` with credentials), `CLMS_EMAIL_FROM`, and
 `CLMS_WEBSITE_URL` (the origin parents open) for both processes. Leave all three
 empty to run without email. The [SCRUM-35 spec](../docs/specs/scrum-35-fallback-email.md#email-sender)
-describes the rules.
+describes the rules, and the root README has a
+[Gmail example](../README.md#send-fallback-email).
 
 ### Run the compiled API and the watchdog
 
@@ -83,6 +98,56 @@ npm run start:watchdog:env
 Both scripts stop at once with `.env: not found` when `backend/.env` is
 missing. To set the variables in each terminal yourself instead, run
 `npm run start:prod` and `npm run start:watchdog`.
+
+The `demo:` commands below also read `backend/.env` when it exists, so they use
+the same `CLMS_DB_PATH` as the API. A variable already set in the terminal wins
+over the file.
+
+## Simulate GPS without a phone
+
+With the API running and a device paired, run from `backend/` after
+`npm run build`:
+
+```bash
+npm run demo:simulate-gps -- [--where inside|outside] [--distance <metres>] [--interval <seconds>] [--count <reports>] [--device <device-id>]
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--where` | `inside` | Keep the child inside the saved allowed area, or take it outside. |
+| `--distance` | `200` | With `outside`, how many metres beyond the area the child ends up: beyond the circle's edge, or north of the four-point area's northernmost corner. |
+| `--interval` | `1` | Seconds between reports, from 1 to 4. |
+| `--count` | none | Stop after this many reports. Without it, run until Ctrl+C. |
+| `--device` | first ID | Which device in `CLMS_ARDUINO_WEBHOOK_DEVICE_ID` to send as. |
+
+The simulator reads `CLMS_ARDUINO_WEBHOOK_TOKEN`, `CLMS_ARDUINO_WEBHOOK_DEVICE_ID`,
+`PORT` and `CLMS_DB_PATH` from `.env`. It looks up which child the device is
+paired with, the device's Thing, the child's allowed area and the last accepted
+position in the database, and posts
+[Arduino-shaped reports](../docs/integrations/arduino-gps-webhook.md#payload)
+to `http://127.0.0.1:<PORT>/webhooks/arduino/gps/<token>`. Each report has a new
+event ID and the current time as `updated_at`. It prints one line per report,
+with the position, whether it is inside the area, and the response status, and
+never prints the token.
+
+It follows the webhook's rules so every report is accepted:
+
+- Reports older than five seconds are rejected, so it stamps each with the
+  current time. Run it on the API's machine.
+- A move faster than 50 m/s within five seconds of the last accepted point is a
+  [GPS jump](../docs/integrations/arduino-gps-webhook.md#gps-jumps). When the
+  last point is that recent, it walks toward the target at 25 m/s instead of
+  jumping; otherwise it goes straight there.
+- A gap over five seconds opens a GPS-loss warning while monitoring is on, so
+  the interval is at most four seconds. Stop the simulator to test the warning.
+
+Without a saved area it repeats the last accepted position, or a fixed point in
+Ho Chi Minh City for a new pairing. It rereads the area before every report, so
+it follows the parent's edits. It stops with a message when the device is not
+paired, when the API refuses the token (`404`) or the device (`403`), when a
+report is rejected (`400`), or when the API cannot be reached. The
+[simulator suite](test/gps-simulator.e2e-spec.ts) checks this at the HTTP
+boundary.
 
 ## Back up and restore the database
 
