@@ -22,8 +22,8 @@ The HTTP tests replace the push service, the mail server, and in most cases the 
 
 | Measure | Target | Result |
 | --- | --- | --- |
-| Reports classified correctly | At least 99.9% | R_REL1 |
-| Out-of-area events that created an alert | At least 99.9% | R_REL2 |
+| Reports classified correctly | At least 99.9% | 10,000 of 10,000 |
+| Out-of-area events that created an alert | At least 99.9% | 4,716 of 4,716 |
 | False alerts | None | 0 |
 
 ## Latency (PERF)
@@ -32,20 +32,20 @@ The HTTP tests replace the push service, the mail server, and in most cases the 
 
 | Measure | Median | 95th percentile | Maximum | Target |
 | --- | --- | --- | --- | --- |
-| Report to result | L_P50 ms | L_P95 ms | L_MAX ms | 95th percentile under 1,000 ms |
-| Parent read | LR_P50 ms | LR_P95 ms | LR_MAX ms | 95th percentile under 1,000 ms |
+| Report to result | 8.9 ms | 22.0 ms | 29.9 ms | 95th percentile under 1,000 ms |
+| Parent read | 8.2 ms | 21.4 ms | 30.6 ms | 95th percentile under 1,000 ms |
 
 No request failed in 6,000 reports and 6,000 reads.
 
 ## Behavior under attack (SEC3)
 
-`npm run load:abuse` repeats the latency run while three attackers send 100 requests per second each.
+`npm run load:abuse` repeats the latency run while three attackers send 100 requests per second each, for 70 seconds including the warm-up.
 
 | Measure | Result |
 | --- | --- |
-| Report to result, 95th percentile | A_P95 ms |
-| Report to browser notification, 95th percentile | A_PUSH ms |
-| Alerts | A_ALERTS |
+| Report to result, 95th percentile | 22.2 ms |
+| Report to browser notification, 95th percentile | 27.2 ms |
+| Alerts | 390 of 390 exits opened one alert, and each alert was pushed once |
 | Password guessing | 7,000 attempts, all refused |
 | Reports from an unpaired device | 7,000 reports, all refused |
 | Reports with a wrong token | 7,000 reports, all refused |

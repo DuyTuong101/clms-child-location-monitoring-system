@@ -32,10 +32,10 @@ The terms CLMS uses in its code, API, and documentation.
 
 | Term | Meaning |
 | --- | --- |
-| Outside episode | The period from a confirmed exit until the child is confirmed inside again or monitoring is turned off. |
+| Outside episode | The period from a confirmed exit until the child is confirmed inside again, monitoring is turned off, or the device is unpaired. |
 | Out-of-area alert | The record of the child and position that opened an outside episode. |
 | Monitoring interruption | A period in which monitoring is on but CLMS has no fresh position. |
-| Monitoring interruption warning | The record that opens a monitoring interruption. It never says that the child is inside. Other documents call it the GPS-loss warning. |
+| GPS-loss warning | The record that opens a monitoring interruption. It never says that the child is inside. |
 | Push subscription | One browser's permission to show a parent's notifications while the website is closed. |
 | Alert notification | The record that an out-of-area alert must be sent to the parent. |
 | Notification delivery | The sending of one alert or warning to one browser. It is pending, sent, failed, or expired. |
@@ -49,7 +49,7 @@ The terms CLMS uses in its code, API, and documentation.
 | Two-step verification | A parent's optional setting that asks for a second factor after the password. |
 | Second factor | An authenticator code or a recovery code. |
 | Recovery code | A single-use code that replaces one authenticator code. |
-| Audit record | The operator-only record of a parent's attempt to change a child's settings, or of a refused read. |
+| Audit record | The operator-only record of a parent's attempt to change an area, monitoring, or a pairing, or of a refused read. |
 | Watchdog | The second backend process, which detects missing GPS reports. |
 | GPS-to-result latency | The time from sending a GPS report until its result is stored and readable. |
 | Alert-to-push latency | The time from sending the GPS report that opens an alert until the push service receives the notification. |

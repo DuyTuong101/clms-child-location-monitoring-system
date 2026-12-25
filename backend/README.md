@@ -71,7 +71,7 @@ Write `@` in the user name as `%40`, and the app password without spaces. The pa
 | `--count <reports>` | No limit | Stop after this many reports |
 | `--device <device-id>` | First listed device | Which device sends the reports |
 
-Pass options after `--`, for example `npm run demo:simulate-gps -- --where outside`. The simulator walks at 25 m/s, so CLMS never takes its movement for a GPS jump.
+Pass options after `--`, for example `npm run demo:simulate-gps -- --where outside`. The simulator moves the child at 25 m/s, which is below the speed that CLMS treats as a GPS jump.
 
 ## Operator commands
 
@@ -105,7 +105,7 @@ Tests use temporary databases and never touch `.data/`. GitHub Actions runs the 
 | Problem | Fix |
 | --- | --- |
 | `.env: not found` | Run `npm run demo:prepare-env`. |
-| CLMS stops and names a variable | Correct or empty that variable in `.env`. |
+| CLMS stops and names a variable | Correct its value in `.env`. To turn off push or email, empty every variable of that group. For a request limit, delete the line to use the default. |
 | `EADDRINUSE` | An earlier copy still runs. Close its terminal. |
 | `/health` shows `"watchdog":"stale"` | Start the watchdog. |
 | The website shows errors on every page | Start the API. If you changed `PORT`, set `CLMS_API_TARGET` before you start the website. |
@@ -115,6 +115,6 @@ Tests use temporary databases and never touch `.data/`. GitHub Actions runs the 
 | The simulator says that the device is not paired | Issue a pairing code for the device and enter it on the website. |
 | The simulator says that the token or device is refused | Restart the API, which still uses an earlier `.env`. |
 | The child jumps between two places | Two simulators run for the same device. Stop one. |
-| Sign-in reports too many attempts | Wait the time shown, or restart the API. |
+| Sign-in reports too many attempts | Wait the time shown, or restart the API. Wrong two-step codes are stored in the database, so a restart does not clear them. |
 
 To start again with no data, stop both processes and delete `.data/`.

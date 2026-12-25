@@ -15,8 +15,8 @@ The API listens on `http://localhost:3000`. The website calls it through its own
 
 | Status | Meaning |
 | --- | --- |
-| `400` | The body, the area's shape, or the pairing code is invalid. |
-| `401` | There is no valid session, or the credentials or second factor are wrong. |
+| `400` | The body, the area's shape, or the pairing code is invalid, or a password or code is wrong when two-step verification is turned on or off. |
+| `401` | There is no valid session, or the credentials or second factor are wrong at sign-in. |
 | `403` | The write came from another origin. |
 | `404` | The parent has no child with this ID. |
 | `409` | The request conflicts with the current state. The tables below give the cases. |
@@ -58,8 +58,8 @@ A name has 1 to 100 characters after trimming.
 | Request | Body | Success |
 | --- | --- | --- |
 | `GET /children/<child-id>/pairing` | None | `200` `{"pairing":{"deviceId":"<id>","thingId":"<id>","pairedAt":"<time>"}}`, or `{"pairing":null}` |
-| `POST /children/<child-id>/pairing` | `{"code":"<12 characters>"}` | `201` with the pairing. `409` if the child or the device already has one. |
-| `DELETE /children/<child-id>/pairing` | `{"deviceId":"<id>"}` | `204`. `409` if another device is paired. |
+| `POST /children/<child-id>/pairing` | `{"code":"<12 characters>"}` | `201` with the same body as `GET`. `409` if the child or the device already has one. |
+| `DELETE /children/<child-id>/pairing` | `{"deviceId":"<id>"}` | `204`, also when no device is paired. `409` if another device is paired. |
 
 The operator issues the code with [`demo:issue-pairing-code`](../backend/README.md#operator-commands). `DELETE` names the device so that an outdated page cannot unpair a newer one.
 
@@ -127,13 +127,13 @@ Rules for a four-point area:
 - The points are joined in the order given, and the last point connects to the first.
 - The four points must differ, and the enclosed area must be above zero.
 - Edges may not cross or touch each other.
-- A point may not lie on a pole, and an edge may not span exactly 180° of longitude.
+- A point may not lie on a pole, an edge may not span exactly 180° of longitude, and the area may not enclose a pole.
 
 ## Notifications
 
 | Request | Body | Success |
 | --- | --- | --- |
-| `GET /notifications/alerts` | None | `200` with every open alert of the parent's children: the fields of `activeAlert` plus `childName` and `freshForMs` |
+| `GET /notifications/alerts` | None | `200` with the open alerts of the parent's children that are currently `OUTSIDE`: the fields of `activeAlert` plus `childName` and `freshForMs` |
 | `GET /notifications/push-key` | None | `200` `{"publicKey":"<key>"}`. The key is `null` when notifications are not configured. |
 | `PUT /notifications/subscriptions` | The browser's `PushSubscription.toJSON()` | `204`. `409` when notifications are not configured. |
 | `DELETE /notifications/subscriptions` | `{"endpoint":"<url>"}` | `204` |

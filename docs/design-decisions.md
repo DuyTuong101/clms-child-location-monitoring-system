@@ -46,7 +46,7 @@ The watchdog runs beside the API as its own Node process. It detects missing rep
 
 ## Two geofence checkers
 
-Two algorithms, written separately, check each position. CLMS publishes a result only when both answer within 100 ms and agree. Otherwise the result is `UNKNOWN`.
+Two algorithms, written separately, check each position. CLMS publishes a result only when both answer within 100 ms and agree. Otherwise the result is `UNKNOWN`. The checkers run inside the API, so a late answer is discarded, but a checker that never returned would block the API.
 
 | Shape | Primary checker | Secondary checker |
 | --- | --- | --- |
@@ -78,4 +78,4 @@ An alert and its notifications are written in the same transaction as the GPS re
 ## Request limits live in memory
 
 - **Why:** the prototype runs one API instance, and counting in memory adds no database writes.
-- **Cost:** a restart clears the counters. Several instances would need a shared store.
+- **Cost:** a restart clears the counters. Wrong two-step codes are the exception: they are counted in the database. Several instances would need a shared store.

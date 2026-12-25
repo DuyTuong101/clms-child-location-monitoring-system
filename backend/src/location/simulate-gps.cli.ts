@@ -8,7 +8,7 @@ import {
 } from './gps-simulator.js';
 
 const usage =
-  'Usage: npm run demo:simulate-gps -- [--where inside|outside] [--distance <metres>] [--interval <seconds>] [--count <reports>] [--device <device-id>] (defaults inside, 200, 1, until Ctrl+C, the first CLMS_ARDUINO_WEBHOOK_DEVICE_ID)';
+  'Usage: npm run demo:simulate-gps -- [--where inside|outside] [--distance <meters>] [--interval <seconds>] [--count <reports>] [--device <device-id>] (defaults inside, 200, 1, until Ctrl+C, the first CLMS_ARDUINO_WEBHOOK_DEVICE_ID)';
 
 const wholeNumber = (min: number, max: number) =>
   z
@@ -54,7 +54,7 @@ function configuredDevice(requested: string | undefined): string {
     .filter((deviceId) => deviceId.length > 0);
   if (!/^[A-Za-z0-9_-]{43}$/.test(token) || devices.length === 0) {
     throw new GpsSimulatorError(
-      'Set CLMS_ARDUINO_WEBHOOK_TOKEN and CLMS_ARDUINO_WEBHOOK_DEVICE_ID in backend/.env, as the root README explains, and restart the API.',
+      'Set CLMS_ARDUINO_WEBHOOK_TOKEN and CLMS_ARDUINO_WEBHOOK_DEVICE_ID in backend/.env (npm run demo:prepare-env does it), and restart the API.',
     );
   }
   const deviceId = requested ?? devices[0];

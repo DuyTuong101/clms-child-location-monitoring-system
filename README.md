@@ -87,7 +87,7 @@ If something does not start, see [troubleshooting](backend/README.md#troubleshoo
 
 The GPS simulator sends the same reports as a real phone.
 
-1. Sign up with any address, such as `parent@example.test`, and a password of at least 12 characters.
+1. Sign up with any address, such as `parent@example.test`, and a password of at least 12 characters, then sign in.
 2. Choose **Add child** and create a child. The child ID is the last part of the profile page's address.
 3. In a fourth terminal, issue a pairing code:
 
@@ -96,7 +96,7 @@ The GPS simulator sends the same reports as a real phone.
    npm run demo:issue-pairing-code -- <child-id> simulated-phone simulated-thing
    ```
 
-4. On the child's profile, enter the code under **Paired device** and choose **Pair device**.
+4. On the child's profile, enter the code under **Paired device**, tick the confirmation, and choose **Pair device**.
 5. Start the simulator. The child appears on the map:
 
    ```powershell
@@ -124,7 +124,7 @@ npm run test:reliability
 npm run load:gps-latency
 ```
 
-The [test report](docs/test-report.md) lists every suite with its latest result. The main targets are met: 100% of 10,000 simulated reports were classified correctly, and a report from one of 100 devices was checked in PERF_P95 ms at the 95th percentile, against a target of one second.
+The [test report](docs/test-report.md) lists every suite with its latest result. The main targets are met: 100% of 10,000 simulated reports were classified correctly, and a report from one of 100 devices was checked in 22 ms at the 95th percentile, against a target of one second.
 
 ## Scope
 

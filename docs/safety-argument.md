@@ -1,6 +1,6 @@
 # Safety argument
 
-How CLMS meets the safety, security, and dependability requirements of the group document, and what the prototype leaves to a production system.
+How CLMS meets the safety, security, and dependability requirements of the group's requirements document, and what the prototype leaves to a production system.
 
 CLMS is a secondary safety-critical system. Its most dangerous failure is a false sense of safety: the parent believes that the child is inside the allowed area when the child is not. The rule that follows from this is simple: **CLMS shows `UNKNOWN` whenever it cannot confirm where the child is.**
 
@@ -28,7 +28,7 @@ A position is current for T_FRESH = 5 s. A warning must follow within T_WARN = 1
 | SR2(a) | Accept only valid, fresh reports from the approved device | CLMS checks the token, fields, device, Thing, age, and order of each report, and ignores repeated events. | `arduino-location` | Met |
 | SR2(b) | The parent confirms pairing and reassignment | A pairing needs a single-use code. Unpairing needs the parent's confirmation and deletes the old position. | `child-pairing`, `device-unpairing` | Met |
 | SR2(c) | Check accuracy and plausibility | A GPS jump gives `UNKNOWN`. Arduino IoT Remote sends no accuracy value, so an accuracy check is out of scope ([P8](#production-scope)). | `gps-jumps` | Partly met |
-| SR2(d) | Two diverse checkers must agree | Disagreement, an error, or an answer after more than 100 ms gives `UNKNOWN`. | `geofence`, `reliability/` | Met |
+| SR2(d) | Two diverse checkers must agree | Disagreement, an error, or an answer after more than 100 ms gives `UNKNOWN`. The time is measured when a checker returns, so a checker that never returned would block the API. | `geofence`, `reliability/` | Met |
 | SR2(e) | Time limits on cloud API calls | Arduino Cloud sends the reports. CLMS makes no call for a position that could hang. | [Design decision](design-decisions.md#arduino-cloud-pushes-gps-to-clms) | Not applicable |
 
 ### Security
@@ -36,14 +36,14 @@ A position is current for T_FRESH = 5 s. A warning must follow within T_WARN = 1
 | Code | Requirement | How CLMS meets it | Evidence | Status |
 | --- | --- | --- | --- | --- |
 | SEC1 | Authenticate parents and authorize every request | Salted password hashes, optional two-step verification, sign-in limits, revocable sessions, an ownership check on every child route, and audit records | `parent-access`, `children`, `two-step-verification`, `rate-limits`, `audit-records` | Met |
-| SEC2 | Encrypt transport and authenticate the location source | GPS arrives over HTTPS with a secret token, and repeated reports have no effect. The website runs on `localhost` without HTTPS ([P7](#production-scope)), through a temporary tunnel ([P4](#production-scope)). | `arduino-location` | Partly met |
+| SEC2 | Encrypt transport and authenticate the location source | GPS arrives over HTTPS through a temporary tunnel ([P4](#production-scope)), with a secret token, and repeated reports have no effect. The website runs on `localhost` without HTTPS ([P7](#production-scope)). | `arduino-location` | Partly met |
 | SEC3 | Limit requests and keep alerts under attack | Limits per account, parent, client, and device. Alerts are stored before they are sent and are not duplicated. Every alert was delivered once under 300 abusive requests per second. | `rate-limits`, `push-notifications`, `abuse-load` | Met |
 
 ### Performance, availability, and reliability
 
 | Code | Requirement | Result | Status |
 | --- | --- | --- | --- |
-| PERF | Check a location in under 1 s | PERF_P95 ms at the 95th percentile with 100 devices, measured from sending the report to the stored result | Met |
+| PERF | Check a location in under 1 s | 22 ms at the 95th percentile with 100 devices, measured from sending the report to the stored result | Met |
 | REL-1 | Classify at least 99.9% of valid, fresh reports correctly | 100% of 10,000 | Met |
 | REL-2 | Create an alert for at least 99.9% of valid out-of-area events | 100% | Met |
 | AV-1 | Monitoring available 99.9% of each month | The prototype has no month of operation to measure ([P1](#production-scope)). | Out of scope |
@@ -51,7 +51,7 @@ A position is current for T_FRESH = 5 s. A warning must follow within T_WARN = 1
 
 ## Argument
 
-The hazard analysis (Answers 8 to 10) identifies two hazards. Each leads to one claim.
+The hazard analysis in that document (Answers 8 to 10) identifies two hazards. Each leads to one claim.
 
 ### Claim 1: the loss of reports is detected safely
 
@@ -63,7 +63,7 @@ All these causes have one visible effect: silence. CLMS therefore watches for si
 | --- | --- |
 | E1 Fault injection and timing | A position is current at exactly 5,000 ms and `UNKNOWN` at 5,001 ms. A warning opens within one second. Repeated reports do not extend the deadline. |
 | E2 Watchdog and delivery | The watchdog warns while the API is stopped. Unsent warnings survive a restart. A push failure leads to exactly one email. |
-| E3 Review of the states | Every path that ends or keeps a result was traced in the code. The review found three cases in which the website showed an old result for too long. All three are fixed and covered by `smoke-local-expiry`. |
+| E3 Review of the states | Every path that ends or keeps a result was traced in the code. `smoke-local-expiry` checks that the website itself ends an old result, even without an answer from the API. |
 
 The claim assumes that the watchdog runs, that the database is available, and that the computer's clock is correct. A stored warning does not prove that the parent read it.
 
@@ -71,7 +71,7 @@ The claim assumes that the watchdog runs, that the database is available, and th
 
 **Hazard H2:** a wrong, old, or wrongly assigned position makes CLMS report that the child is inside.
 
-`INSIDE` requires all of the following: monitoring is on, the device is approved and paired, the report is valid, fresh, and newer than the last one, it is not a GPS jump, and both checkers agree on the current area. Everything else gives `UNKNOWN` or leaves the last result to expire.
+While monitoring is on, `INSIDE` requires all of the following: the device is approved and paired, the report is valid, fresh, and newer than the last one, it is not a GPS jump, and both checkers agree on the current area. Everything else gives `UNKNOWN` or leaves the last result to expire.
 
 | Evidence | What it shows |
 | --- | --- |
@@ -103,13 +103,13 @@ CLMS observes the phone, not the child. It reduces false reassurance and helps a
 
 ## Production scope
 
-Answer 15.3 lets the prototype leave infrastructure redundancy to a production system. These items are out of scope by decision.
+Answer 15.3 of the requirements document lets the prototype leave infrastructure redundancy to a production system. These items are out of scope by decision.
 
 | Item | A production system needs | Why the prototype leaves it out | What the prototype does instead |
 | --- | --- | --- | --- |
 | P1 Replication and availability | Two or more instances on separate hosts, replicated storage, automatic off-site backups, and monthly availability figures | It runs on one computer and only for demonstrations. | Health check, state that survives a restart, and backup and restore commands |
 | P2 Operational monitoring | Metrics, alarms, service objectives, and incident procedures | The team watches it while it runs. | Health check, delivery status, audit records, and load tests |
-| P3 Encryption and retention of stored data | An encrypted database and backups, managed keys, and a retention rule for every record | The database holds only fictitious accounts on the team's computer. | Encrypted authenticator secrets, no position history, and audit records kept for 90 days |
+| P3 Encryption and retention of stored data | An encrypted database and backups, managed keys, and a retention rule for every record | The database holds only fictitious accounts on the team's computer. | Encrypted authenticator secrets, no position history in the database, and a command that deletes audit records older than 90 days |
 | P4 Stable public address | A fixed host name, and a source that signs its requests | A temporary tunnel is enough for a demonstration. | HTTPS through the tunnel, a secret token, and a proxy that exposes only the webhook |
 | P5 Watchdog on another host | A watchdog with its own host, storage, and warning channel | It needs a second machine. | A separate process that sends warnings itself |
 | P6 Protection from large attacks | An API gateway with protection from distributed attacks | It needs a hosting provider. | Request limits, tested with attacks from one machine |

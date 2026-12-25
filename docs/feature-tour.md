@@ -15,7 +15,7 @@ First complete [Run it](../README.md#run-it) and [Try it without a phone](../REA
 ## Children and pairing
 
 1. **Add a child** with **Add child**, then rename it on its profile.
-2. **Privacy between parents.** In a private window, sign up as a second parent and open the first parent's child profile address. CLMS shows **Page not found**.
+2. **Privacy between parents.** In a private window, sign up as a second parent and open the first parent's child profile address. CLMS says that the profile is unavailable for this account.
 
 ## Location
 
@@ -27,7 +27,7 @@ First complete [Run it](../README.md#run-it) and [Try it without a phone](../REA
 Keep the simulator running.
 
 1. **Circle.** Pick a center, drag the center and edge handles, and choose **Save allowed area**.
-2. **Monitoring.** Turn it on: the profile shows **Inside allowed area**. Turn it off: the result disappears. Turn it on again.
+2. **Monitoring.** With monitoring on, the profile shows **Inside allowed area**. Turn it off: the result disappears. Turn it on again.
 3. **Four points.** Switch to a four-point area, pick four points, and save. CLMS rejects a shape whose edges cross.
 
 ## Alerts
@@ -37,12 +37,12 @@ Keep the simulator running.
 3. **Return.** Run the simulator without the option. The alert closes. The next exit opens a new one.
 4. **Location updates stop.** Stop the simulator while monitoring is on. Within about six seconds the profile shows **Location updates stopped**, and a notification arrives. Start the simulator again, and the warning closes.
 5. **Independent watchdog.** Stop the API while the simulator runs. The simulator stops, and the watchdog still sends the notification.
-6. **Fallback email.** [Set up email](../backend/README.md#fallback-email) and sign up with an address you can read. Without turning on browser notifications, pair a child, save an area, turn monitoring on, and leave the area. One email arrives with the time, the position, and a map link.
+6. **Fallback email.** [Set up email](../backend/README.md#fallback-email) and sign up with an address you can read. Unpair the first child's phone, because one phone serves one child. Without turning on browser notifications, add a child for the new account, pair it with a new code, save an area, turn monitoring on, and leave the area. One email arrives with the time, the position, and a map link.
 
 ## Unpair and replace a phone
 
 1. **Unpair.** On the profile, choose **Unpair device** and confirm. The position disappears, monitoring shows **Unknown**, and the simulator reports that CLMS refused the device.
-2. **Pair again.** Issue a new code and enter it. Use another device ID to replace the phone; first add that ID to `CLMS_ARDUINO_WEBHOOK_DEVICE_ID` in `backend/.env`, separated by a comma, and restart the API.
+2. **Pair again.** Issue a new code and enter it. Use another device ID to replace the phone; first add that ID to `CLMS_ARDUINO_WEBHOOK_DEVICE_ID` in `backend/.env`, separated by a comma, restart the API, and run the simulator with `--device <new-id>`.
 
 ## Operation
 

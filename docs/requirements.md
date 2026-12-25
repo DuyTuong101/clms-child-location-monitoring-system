@@ -1,6 +1,6 @@
 # Requirements
 
-What CLMS does, the rule behind each function, and the test that checks it. Requirement codes SR, SEC, PERF, AV, and REL come from the group document. FR codes are numbered in this file.
+What CLMS does, the rule behind each function, and the test that checks it. Requirement codes SR, SEC, PERF, AV, and REL come from the group's requirements document. FR codes are numbered in this file.
 
 The [safety argument](safety-argument.md) gives the status of each non-functional requirement, and the [test report](test-report.md) gives the measured results. Terms follow the [glossary](glossary.md).
 
@@ -47,14 +47,14 @@ Test names without a path are files in `backend/test/`. Names that start with `s
 | FR13 | An alert when the child leaves the area | It names the child, the position, and the time. Each exit opens one alert, which closes when the child returns. The alert bar shows it on every signed-in page. | `geofence`, `smoke-out-of-area-alert` |
 | FR14 | A browser notification | It arrives even when the CLMS tab is closed. A parent can turn it on in up to ten browsers. | `push-notifications`, `smoke-browser-notifications` |
 | FR15 | A warning when location updates stop | It opens within one second after the last position turns five seconds old, or after monitoring starts without a position. | `gps-loss-warnings`, `smoke-gps-loss-warning` |
-| FR16 | An email when no notification could be sent | One email per alert or warning, after 60 seconds, or at once when no browser is left to try. It holds the time, the position, a map link, and a link to the child's profile. | `fallback-email`, `smoke-fallback-email` |
+| FR16 | An email when no notification could be sent | If the operator has set up email: one email per alert or warning, after 60 seconds, or at once when no browser is left to try. It holds the time, the position, a map link, and a link to the child's profile. | `fallback-email`, `smoke-fallback-email` |
 | FR17 | The delivery status of each alert and warning | The website shows whether the notification and the email are waiting, sent, or failed. | `fallback-email`, `smoke-fallback-email` |
 
 ### Operation
 
 | ID | The operator can | Rules | Tests |
 | --- | --- | --- | --- |
-| FR18 | Read audit records | CLMS records every attempt to change an area, monitoring, or a pairing, and every refused read of a child's data. | `audit-records`, `audit-retention` |
+| FR18 | Read audit records | CLMS records every attempt by a signed-in parent to change an area, monitoring, or a pairing, and every refused read of a child's data. | `audit-records`, `audit-retention` |
 | FR19 | Back up and restore the database | A backup runs while CLMS is running. A restore signs every parent out. | `database-backup` |
 | FR20 | Check that CLMS is healthy | `GET /health` reports the state of the API, the database, and the watchdog. | `service-health` |
 | FR21 | Simulate GPS without a phone | The simulator sends the same reports as the real phone, inside or outside the area. | `gps-simulator` |
@@ -72,7 +72,7 @@ Test names without a path are files in `backend/test/`. Names that start with `s
 
 | Code | Requirement | How CLMS meets it | Tests |
 | --- | --- | --- | --- |
-| SEC1 | Authenticate parents and authorize every request | Salted hashes, revocable sessions, optional two-step verification, and an ownership check on every child route. Five failed sign-ins block an account for up to 15 minutes. Audit records are kept for 90 days. | `parent-access`, `rate-limits`, `audit-records` |
+| SEC1 | Authenticate parents and authorize every request | Salted hashes, revocable sessions, optional two-step verification, and an ownership check on every child route. Five failed sign-ins block an account for up to 15 minutes. A command deletes audit records older than 90 days. | `parent-access`, `rate-limits`, `audit-records` |
 | SEC2 | Protect location data and its source | GPS arrives over HTTPS with a secret token in the URL. The device and Thing must match an approved pairing. | `arduino-location` |
 | SEC3 | Stay available and keep alerts under abuse | Limits per account, parent, anonymous client, and device. An alert is stored before it is sent, and retried for up to an hour. | `rate-limits`, `push-notifications`, `abuse-load` |
 
@@ -109,6 +109,6 @@ The prototype leaves these out by decision:
 - A mobile app for parents
 - SMS alerts
 - Pairing a phone without a code from the operator
-- A history of past positions
+- A history of past positions in CLMS
 - Mandatory two-step verification
 - Production infrastructure, which the [safety argument](safety-argument.md#production-scope) describes as P1 to P8

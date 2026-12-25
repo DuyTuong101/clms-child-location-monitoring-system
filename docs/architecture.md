@@ -102,7 +102,7 @@ After `UNKNOWN`, the next accepted `OUTSIDE` report shows the same alert again, 
 
 1. Every 250 ms the watchdog looks for monitored children whose last position is missing or older than five seconds.
 2. It stores one warning for each interruption, together with its notifications.
-3. The warning ends when the API accepts a new position or the parent turns monitoring off.
+3. The warning ends when the API accepts a new position or the parent turns monitoring off or unpairs the device.
 
 The watchdog also records a heartbeat, which `GET /health` reports as `running` or `stale`.
 
