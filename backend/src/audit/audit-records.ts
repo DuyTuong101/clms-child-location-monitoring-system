@@ -15,7 +15,7 @@ export type AuditAction =
 export type AuditReadAction = Extract<AuditAction, `${string}_READ`>;
 export type AuditOutcome = 'SUCCEEDED' | 'REJECTED' | 'FAILED';
 
-export type AuditRecord = {
+type AuditRecord = {
   id: string;
   occurredAt: string;
   actorParentId: string;
@@ -33,7 +33,7 @@ export type AuditRecordFilter = { childId?: string; limit?: number };
 
 type AuditRecordRow = Omit<AuditRecord, 'occurredAt'> & { occurredAt: number };
 
-export type AuditRecordDeletion = { removed: number; cutoff: string };
+type AuditRecordDeletion = { removed: number; cutoff: string };
 
 export const defaultAuditRecordLimit = 100;
 export const auditRetentionDays = 90;

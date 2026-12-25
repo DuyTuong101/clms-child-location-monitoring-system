@@ -28,8 +28,7 @@ import { SignInAttempts } from './sign-in-attempts.js';
 const confirmationBody = z.strictObject({ code: authenticatorCode });
 
 type TwoStepStatus =
-  | { enabled: false }
-  | { enabled: true; recoveryCodesLeft: number };
+  { enabled: false } | { enabled: true; recoveryCodesLeft: number };
 
 @Controller(`${PARENT_AUTH_ROUTE}/two-step`)
 export class TwoStepVerificationController {
@@ -66,7 +65,8 @@ export class TwoStepVerificationController {
   @HttpCode(200)
   async confirm(
     @CurrentUser('id') parentId: string,
-    @Body({ schema: confirmationBody }) { code }: z.infer<typeof confirmationBody>,
+    @Body({ schema: confirmationBody })
+    { code }: z.infer<typeof confirmationBody>,
   ): Promise<{ recoveryCodes: string[] }> {
     await this.refuseWhenEnabled(parentId);
     if (!(await this.signIn.confirmMfa(parentId, code))) {

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { base64urlBytes } from './base64url.js';
 
-export type WebPushKeys = {
+type WebPushKeys = {
   publicKey: string;
   privateKey: string;
   subject: string;

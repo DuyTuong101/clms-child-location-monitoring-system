@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Injectable, Module, type OnModuleDestroy } from '@nestjs/common';
 
-export type DatabaseHealth = 'usable' | 'unreadable' | 'unexpected-schema';
+type DatabaseHealth = 'usable' | 'unreadable' | 'unexpected-schema';
 
 type Synchronous<T> = T extends PromiseLike<unknown> ? never : T;
 

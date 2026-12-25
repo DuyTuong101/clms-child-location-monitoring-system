@@ -99,7 +99,7 @@ function print(report: AbuseReport): void {
   const { settings, legitimate, alerts } = report;
   console.log(
     [
-      'Alerts under a request flood during GPS load (SCRUM-39)',
+      'Alerts under a request flood during GPS load',
       `Load: ${settings.devices} devices, one report every ${reportIntervalMs / 1_000} s each, ${settings.warmupSeconds} s warm-up, ${settings.durationSeconds} s measured, parent polling every ${pollIntervalMs / 1_000} s`,
       `Attack: ${attackStreams.length} streams at ${settings.attackRate} requests per second each, from the start of the warm-up`,
       machineLine(),

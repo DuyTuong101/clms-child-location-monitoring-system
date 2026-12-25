@@ -308,7 +308,10 @@ describe('Device unpairing and replacement (e2e)', () => {
     await report(newDevice, 'new-1', 1_000, farAway).expect(204);
     const newFix = {
       childId: childA,
-      location: { ...farAway, updatedAt: new Date(start + 1_000).toISOString() },
+      location: {
+        ...farAway,
+        updatedAt: new Date(start + 1_000).toISOString(),
+      },
       locationStatus: 'FRESH',
       freshForMs: 5001,
     };
@@ -432,8 +435,9 @@ describe('Device unpairing and replacement (e2e)', () => {
 
     beforeEach(() => {
       parentAId = (
-        app.get(SqliteDatabase).connection
-          .prepare('SELECT id FROM parents WHERE email = ?')
+        app
+          .get(SqliteDatabase)
+          .connection.prepare('SELECT id FROM parents WHERE email = ?')
           .get(parentA.email) as { id: string }
       ).id;
     });
@@ -441,8 +445,9 @@ describe('Device unpairing and replacement (e2e)', () => {
     it('records each authenticated unpair attempt with its outcome', async () => {
       const cookieB = await signIn(parentB);
       const parentBId = (
-        app.get(SqliteDatabase).connection
-          .prepare('SELECT id FROM parents WHERE email = ?')
+        app
+          .get(SqliteDatabase)
+          .connection.prepare('SELECT id FROM parents WHERE email = ?')
           .get(parentB.email) as { id: string }
       ).id;
       await pair();

@@ -4,7 +4,7 @@ import type { GpsPosition } from '../location/gps-position.js';
 import { NotificationDeliveryWorker } from './notification-delivery-worker.js';
 import { WebPushSettings } from './web-push-settings.js';
 
-export type OpenedAlert = {
+type OpenedAlert = {
   alertId: string;
   childId: string;
   position: GpsPosition;

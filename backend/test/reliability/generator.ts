@@ -7,7 +7,7 @@ import {
   meanEarthRadiusMeters,
 } from './oracle.js';
 
-export type Category = 'NEAR' | 'INSIDE' | 'OUTSIDE' | 'BOUNDARY';
+type Category = 'NEAR' | 'INSIDE' | 'OUTSIDE' | 'BOUNDARY';
 
 export type ReliabilityCase = {
   index: number;

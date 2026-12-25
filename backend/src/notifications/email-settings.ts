@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
-export type EmailConfiguration = {
+type EmailConfiguration = {
   smtpUrl: string;
   from: string;
   websiteUrl: string;

@@ -76,7 +76,7 @@ function print(report: LoadReport): void {
   const { settings } = report;
   console.log(
     [
-      'GPS-to-result latency load (SCRUM-29)',
+      'GPS-to-result latency load',
       `Load: ${settings.devices} devices, one report every ${reportIntervalMs / 1_000} s each, ${settings.warmupSeconds} s warm-up, ${settings.durationSeconds} s measured, parent polling every ${pollIntervalMs / 1_000} s`,
       machineLine(),
       'Rate limits:',
