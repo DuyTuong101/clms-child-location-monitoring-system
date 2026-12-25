@@ -68,7 +68,7 @@ export function backupDatabase({
   }
 }
 
-export interface RestoreResult {
+interface RestoreResult {
   replacedPath: string | null;
 }
 

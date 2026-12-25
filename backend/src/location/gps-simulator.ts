@@ -7,7 +7,7 @@ import { containsPolygon } from '../geofences/polygon.js';
 import { arduinoWebhookPath } from './arduino-webhook-access.js';
 import { maxGpsAge } from './gps-position.js';
 
-export type SimulatedPlace = 'inside' | 'outside';
+type SimulatedPlace = 'inside' | 'outside';
 
 export type SimulatorSettings = {
   baseUrl: string;

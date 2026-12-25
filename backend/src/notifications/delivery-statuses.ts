@@ -3,7 +3,7 @@ import { SqliteDatabase } from '../database/sqlite-database.js';
 
 type Progress = 'WAITING' | 'SENT' | 'FAILED';
 
-export type DeliveryStatus = { push: Progress; email: Progress | null };
+type DeliveryStatus = { push: Progress; email: Progress | null };
 
 type EmailState = 'PENDING' | 'SENT' | 'FAILED' | 'EXPIRED';
 

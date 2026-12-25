@@ -9,7 +9,7 @@ export type CaseOutcome = {
   alert: ObservedAlert | null;
 };
 
-export type Summary = {
+type Summary = {
   outcomes: CaseOutcome[];
   classification: { correct: number; total: number };
   alerts: { created: number; total: number };
@@ -90,7 +90,7 @@ export function formatReport(seed: number, summary: Summary): string {
     ({ item }) => item.antimeridian,
   ).length;
   return [
-    'CLMS reliability run (SCRUM-28)',
+    'CLMS reliability run',
     `Seed: ${seed}`,
     `Cases: ${summary.outcomes.length}, crossing the 180° meridian: ${antimeridian}`,
     ...[...mix].map(([key, count]) => `  ${key}: ${count}`),

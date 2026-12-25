@@ -15,15 +15,12 @@ export type LoadEndpoint = {
   webhookToken: string;
 };
 
-export type LoadTarget = LoadSettings &
+type LoadTarget = LoadSettings &
   LoadEndpoint & {
     database: SqliteDatabase;
   };
 
-export type LoadTiming = Pick<
-  LoadSettings,
-  'warmupSeconds' | 'durationSeconds'
->;
+type LoadTiming = Pick<LoadSettings, 'warmupSeconds' | 'durationSeconds'>;
 
 export type AcceptedReport = {
   updatedAt: number;
@@ -37,12 +34,12 @@ export type LoadStream = {
   send(scheduledAt: number): Promise<void>;
 };
 
-export type LoadOptions = {
+type LoadOptions = {
   streams?: LoadStream[];
   onAccepted?: (device: LoadDevice, report: AcceptedReport) => void;
 };
 
-export type MeasuredLoad = LoadReport & { measureFrom: number };
+type MeasuredLoad = LoadReport & { measureFrom: number };
 
 export type LatencySummary = {
   samples: number;
@@ -70,7 +67,7 @@ export type LoadReport = {
 
 type Method = 'GET' | 'POST' | 'PUT';
 type RequestOptions = { body?: unknown; cookie?: string };
-export type Reply = {
+type Reply = {
   response?: Response;
   body?: unknown;
   sentAt: number;

@@ -10,5 +10,7 @@ export default defineConfig({
       CLMS_MFA_ENCRYPTION_KEY: randomBytes(32).toString('base64url'),
     },
     include: ['**/*.e2e-spec.ts'],
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
   },
 });

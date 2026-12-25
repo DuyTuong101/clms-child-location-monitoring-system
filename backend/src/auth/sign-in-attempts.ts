@@ -5,12 +5,12 @@ import {
 } from '../rate-limits/rate-limit-settings.js';
 import { TooManyRequestsException } from '../rate-limits/too-many-requests.exception.js';
 
-export interface SignInAttemptKeys {
+interface SignInAttemptKeys {
   account: string;
   client: string;
 }
 
-export interface ReservedSignIn {
+interface ReservedSignIn {
   succeeded(): void;
   passedPassword(): void;
 }

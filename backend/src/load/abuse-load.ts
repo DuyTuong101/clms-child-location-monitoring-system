@@ -27,18 +27,18 @@ export type AbuseSettings = {
   attackRate: number;
 };
 
-export type PreparedAbuseLoad = {
+type PreparedAbuseLoad = {
   devices: LoadDevice[];
   endpoints: string[];
 };
 
-export type AbuseSetupTarget = LoadEndpoint & {
+type AbuseSetupTarget = LoadEndpoint & {
   database: SqliteDatabase;
   devices: number;
   pushService: Pick<LocalPushService, 'endpointFor'>;
 };
 
-export type AbuseRunTarget = LoadEndpoint &
+type AbuseRunTarget = LoadEndpoint &
   Omit<AbuseSettings, 'devices'> & {
     database: SqliteDatabase;
     prepared: PreparedAbuseLoad;
@@ -50,9 +50,9 @@ export const attackStreams = [
   'webhookSpamValidToken',
   'webhookSpamWrongToken',
 ] as const;
-export type AttackStream = (typeof attackStreams)[number];
+type AttackStream = (typeof attackStreams)[number];
 
-export type AttackStreamReport = {
+type AttackStreamReport = {
   sent: number;
   status: Record<string, number>;
   network: number;
@@ -61,7 +61,7 @@ export type AttackStreamReport = {
   limited: boolean;
 };
 
-export type AlertErrorKind =
+type AlertErrorKind =
   | 'missing alert notification'
   | 'unexpected alert notification'
   | 'delivery count other than one'
@@ -72,7 +72,7 @@ export type AlertErrorKind =
   | 'push on another endpoint'
   | 'push to unknown endpoint';
 
-export type AlertCheck = {
+type AlertCheck = {
   expected: number;
   recorded: number;
   deliveries: Record<string, number>;

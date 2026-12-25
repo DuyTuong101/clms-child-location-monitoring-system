@@ -107,7 +107,10 @@ describe('Two-step verification (e2e)', () => {
   }
 
   function secondFactor(cookie: string, body: object) {
-    return client().post('/auth/second-factor').set('Cookie', cookie).send(body);
+    return client()
+      .post('/auth/second-factor')
+      .set('Cookie', cookie)
+      .send(body);
   }
 
   async function startSignIn(parent: typeof parentA): Promise<string> {
@@ -217,8 +220,11 @@ describe('Two-step verification (e2e)', () => {
     it('turns on with a correct code, shows ten recovery codes once, and signs out other browsers', async () => {
       const other = await signIn(parentA);
       const cookie = await signIn(parentA);
-      const { cookie: current, recoveryCodes, enrollment } =
-        await turnOn(cookie);
+      const {
+        cookie: current,
+        recoveryCodes,
+        enrollment,
+      } = await turnOn(cookie);
 
       expect(recoveryCodes).toHaveLength(10);
       expect(new Set(recoveryCodes).size).toBe(10);

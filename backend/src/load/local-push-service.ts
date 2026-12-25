@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks';
 import { loadHost } from './load-backend.js';
 import type { LoopbackCertificate } from './loopback-certificate.js';
 
-export type PushReceipt = {
+type PushReceipt = {
   endpoint: string;
   topic: string | undefined;
   receivedAt: number;
@@ -18,7 +18,7 @@ export type LocalPushService = {
   stop(): Promise<void>;
 };
 
-export type PushAnswer = (endpoint: string) => number;
+type PushAnswer = (endpoint: string) => number;
 
 const acceptedStatus = 201;
 const endpointPath = '/push/';
