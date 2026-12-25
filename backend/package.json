@@ -36,7 +36,7 @@
     "load:abuse": "node dist/load/abuse-load.cli.js"
   },
   "dependencies": {
-    "@nestjs/authentication": "0.1.8",
+    "@nestjs/authentication": "1.0.0",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",
